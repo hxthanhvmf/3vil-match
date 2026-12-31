@@ -1,0 +1,590 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#141a2e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="3vil-Match">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<style>:root{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);background:#141a2e}body{margin:0;font-size:14px;-webkit-tap-highlight-color:transparent;touch-action:manipulation}[hidden]{display:none!important}</style>
+<title>3vil-Match</title>
+<style>
+/* một màn hình dọc: máu | bàn cờ | hai đấu sĩ | tuỳ chỉnh */
+:root{--bg:#141a2e;--panel:#1f2844;--line:#38446b;--fg:#eef1fb;--mute:#9aa6cc;--gold:#ffc94d;--hp:#4fd08a;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif}
+main{max-width:440px;margin:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:10px;display:grid;gap:10px}
+.hud{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.card{background:var(--panel);border:2px solid transparent;border-radius:10px;padding:6px 8px;font-size:12px;min-width:0}
+.card.on{border-color:var(--gold)}
+.bar{height:8px;background:#0c1020;border-radius:4px;overflow:hidden;margin:4px 0}
+.bar i{display:block;height:100%;background:var(--hp);transition:width .3s}
+.bar.sk i{background:var(--gold)}
+#board{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;touch-action:none;user-select:none;overflow:hidden;background:var(--panel);padding:4px;border-radius:10px}
+#board div{aspect-ratio:1;min-width:0;border-radius:8px;cursor:pointer}#board svg{display:block;width:100%;height:100%;pointer-events:none}
+#sides{display:grid;grid-template-columns:1fr 1fr;text-align:center;font-size:12px;margin-bottom:-6px}#sides b{padding:3px}#sides b:first-child{background:#1c63d6}#sides b:last-child{background:#c4323c}
+#board.split div:nth-child(8n+5){box-shadow:-4px 0 0 #fff}
+#board.split{background:linear-gradient(90deg,#1c63d6 50%,#c4323c 50%)}
+#board div.sel{outline:3px solid #fff;outline-offset:-3px}
+#board div.pop{opacity:0;transform:scale(.3);transition:.2s}
+.shop{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px}.shop span{min-width:0}#items button{padding:5px 8px;font-size:13px}
+#msg{text-align:center;min-height:1.4em;color:var(--gold);font-weight:600}
+.arena{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid var(--line);padding:0 24px;height:130px;background:radial-gradient(60% 80% at 50% 100%,#2c3763,transparent)}
+.f{width:104px;height:122px}.f.r{transform:scaleX(-1)}.f.big{width:128px;height:130px}
+button,select,input{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+button{cursor:pointer}button:disabled{opacity:.4}
+button.go{background:var(--gold);color:#201600;border-color:var(--gold);font-weight:700}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center}
+details{background:var(--panel);border-radius:10px;padding:8px 10px}
+summary{cursor:pointer;font-weight:600}
+details label{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px}
+details input{width:80px;background:var(--bg)}details select{background:var(--bg)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:12px;margin-top:8px}
+td,th{padding:3px 6px;text-align:right;border-bottom:1px solid var(--line)}
+small{color:var(--mute)}
+</style>
+</head>
+<body>
+<main>
+  <div class="hud"><div class="card" id="c0"></div><div class="card" id="c1"></div></div>
+  <div id="map" class="row"></div>
+  <details id="onlineBox"><summary>Thách đấu online</summary><div class="row" style="margin-top:8px"><button class="go" id="host">Tạo phòng</button><input id="code" inputmode="numeric" maxlength="6" placeholder="Mã 6 số" style="width:110px;font-size:16px"><button id="join">Vào phòng</button></div><p id="netState" aria-live="polite"></p></details>
+  <div id="timer" class="row"></div>
+  <div id="sides"><b>◀ Phần của bạn</b><b>Phần của địch ▶</b></div>
+  <div id="board" aria-label="Bàn cờ 8 nhân 8"></div>
+  <div id="msg" aria-live="polite"></div>
+  <div class="row" id="items"></div>
+  <div class="arena" id="arena"></div>
+  <div class="row"><button id="mute"></button><button id="skill">Tuyệt kỹ</button><button class="go" id="new">Trận mới</button><button id="boss" hidden></button></div>
+  <div class="row" id="legend"></div>
+  <small>Chạm 2 ô kề nhau hoặc vuốt. Nửa trái (xanh) là của bạn. Ăn ở nửa phải (đỏ) thì 80% tác dụng thuộc về địch, kể cả sát thương đánh ngược lại bạn.</small>
+  <details><summary id="shopT">Cửa hàng</summary><div id="shop"></div></details>
+  <details><summary>Chọn đấu sĩ (áp dụng ở trận mới)</summary>
+    <label>Chế độ<select id="mode"><option value="map">Bản đồ quái và boss</option><option value="bot">PK với Bot</option><option value="duo">2 người chung máy</option></select></label>
+    <label>Hệ người 1<select id="el0"><option value="0">Lửa</option><option value="1">Nước</option><option value="2">Sét</option></select></label>
+    <label>Hệ người 2 / Bot<select id="el1"><option value="0">Lửa</option><option value="1" selected>Nước</option><option value="2">Sét</option></select></label>
+    <label>Cấp người 1<input id="lv0" type="number" min="1" max="20"></label>
+    <label>Cấp người 2 / Bot<input id="lv1" type="number" min="1" max="20"></label>
+  </details>
+  <details><summary>Chỉnh chỉ số</summary><div id="cfg"></div></details>
+  <details><summary>Kinh nghiệm và lên cấp</summary><div id="log"></div><div class="scroll" id="tbl"></div></details>
+</main>
+<script>
+// Luật dùng chung cho bản chơi thử và mô phỏng
+const CFG = { own: 16, sword: 13, other: 10, shield: 5, shieldMax: 50, heal: 6, xp: 10, hp: 400, hpUp: 5, lvUp: 1, skillNeed: 10, skillMin: 8, mobSmart: 60, potion: 25, tonic: 30, guard: 30, vital: 20, loseXp: 30, foeRate: 80 };
+// 0 lửa, 1 nước, 2 sét, 3 kiếm, 4 khiên, 5 máu, 6 kinh nghiệm, 7 kỹ năng, -1 ô chưa biết (bot tính trước)
+let random = Math.random; // đấu online thay bằng bộ sinh có hạt giống
+const rnd = () => Math.floor(random() * 8);
+function runs(b) {
+  const s = new Set();
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 6; c++)
+    if (b[r][c] >= 0 && b[r][c] === b[r][c+1] && b[r][c] === b[r][c+2]) [0,1,2].forEach(i => s.add(r*8+c+i));
+  for (let c = 0; c < 8; c++) for (let r = 0; r < 6; r++)
+    if (b[r][c] >= 0 && b[r][c] === b[r+1][c] && b[r][c] === b[r+2][c]) [0,1,2].forEach(i => s.add((r+i)*8+c));
+  return s;
+}
+function swap(b, a, z) { const x = b[a>>3][a&7]; b[a>>3][a&7] = b[z>>3][z&7]; b[z>>3][z&7] = x; }
+function moves(b) {
+  const out = [];
+  for (let a = 0; a < 64; a++) for (const z of [(a&7) < 7 ? a+1 : -1, a < 56 ? a+8 : -1]) {
+    if (z < 0) continue;
+    swap(b, a, z); const n = runs(b).size; swap(b, a, z);
+    if (n) out.push({ a, z, n });
+  }
+  return out;
+}
+function newBoard() {
+  let b;
+  do { b = Array.from({length: 8}, () => Array.from({length: 8}, rnd)); }
+  while (runs(b).size || !moves(b).length);
+  return b;
+}
+// Xoá ô, cho rơi và bù ô mới. Trả về số ô mới của mỗi cột.
+function collapse(b, s, fill = rnd) {
+  const fresh = [];
+  for (let c = 0; c < 8; c++) {
+    const keep = [];
+    for (let r = 0; r < 8; r++) if (!s.has(r*8+c)) keep.push(b[r][c]);
+    const k = 8 - keep.length; fresh.push(k);
+    const col = Array.from({length: k}, fill).concat(keep);
+    for (let r = 0; r < 8; r++) b[r][c] = col[r];
+  }
+  return fresh;
+}
+const maxHp = lv => CFG.hp + CFG.hpUp * (lv - 1);
+// bonus: % công, thủ, máu từ skin và vật phẩm
+function fighter(el, lv, bonus = {}) {
+  const max = Math.round(maxHp(lv) * (1 + (bonus.hp || 0) / 100));
+  return { el, lv, max, hp: max, atk: bonus.atk || 0, def: bonus.def || 0, pow: 0, guard: 0, shield: 0, skill: 0, armed: false, xp: 0, gift: 0 };
+}
+const attack = p => 1 + (CFG.lvUp * p.lv + p.atk) / 100;
+const defence = p => 1 - (CFG.lvUp * p.lv + p.def) / 100;
+// Áp dụng số ô ăn được (cnt) của người p lên đối thủ o
+// foe: số ô ăn được ở nửa bên địch (chỉ có khi chia đôi chiến trường)
+function apply(p, o, cnt, foe = [0,0,0,0,0,0,0,0]) {
+  const q = CFG.foeRate / 100;
+  let base = 0, back = 0;
+  for (let t = 0; t < 3; t++) back += foe[t] * (t === p.el ? CFG.own : CFG.other);
+  back += foe[3] * CFG.sword;
+  for (let t = 0; t < 3; t++) base += cnt[t] * (t === p.el ? CFG.own : CFG.other);
+  base += cnt[3] * CFG.sword;
+  const used = p.armed && p.skill >= CFG.skillMin && base > 0;
+  const mult = used ? 1 + p.skill / CFG.skillNeed : 1;
+  const dmg = Math.round(base * mult * attack(p) * (p.pow > 0 ? 1 + CFG.tonic / 100 : 1) * defence(o) * (o.guard > 0 ? 1 - CFG.guard / 100 : 1) * (1 - o.shield / 100));
+  if (p.pow > 0) p.pow--;
+  if (o.guard > 0) o.guard--;
+  o.hp = Math.max(0, o.hp - dmg);
+  p.shield = Math.min(CFG.shieldMax, cnt[4] * CFG.shield + p.gift); p.gift = 0;
+  const heal = Math.min(p.max - p.hp, cnt[5] * CFG.heal);
+  p.hp += heal;
+  p.xp += cnt[6] * CFG.xp;
+  if (used) { p.armed = false; p.skill = 0; }
+  p.skill = Math.min(CFG.skillNeed, p.skill + cnt[7]);
+  // phần ăn bên địch: mình chịu đòn, địch hưởng khiên, máu, kinh nghiệm (không có kỹ năng)
+  const self = Math.round(back * q * attack(p) * defence(p) * (1 - p.shield / 100));
+  p.hp = Math.max(0, p.hp - self);
+  o.gift += Math.round(foe[4] * CFG.shield * q);
+  if (o.hp > 0) o.hp = Math.min(o.max, o.hp + Math.round(foe[5] * CFG.heal * q));
+  o.xp += Math.round(foe[6] * CFG.xp * q);
+  return { dmg, heal, used, self };
+}
+// người 0 giữ 4 cột trái, người 1 giữ 4 cột phải
+const mySide = (i, p) => ((i & 7) < 4) === (p === 0);
+// Giá trị một nước đi với người giữ nửa side: tính cả combo từ các ô đang có trên bàn
+function worth(b, m, side, w) {
+  const c = b.map(r => r.slice());
+  swap(c, m.a, m.z);
+  let v = 0;
+  for (let s = runs(c); s.size; s = runs(c)) {
+    s.forEach(i => v += w[c[i>>3][i&7]] * (mySide(i, side) ? 1 : -CFG.foeRate / 100));
+    collapse(c, s, () => -1);
+  }
+  return { v, c };
+}
+function weights(p) {
+  const w = [10, 10, 10, 13, 5, p.hp < p.max * .6 ? 8 : 2, 1, p.skill < CFG.skillNeed ? 9 : 1];
+  w[p.el] = CFG.own;
+  return w;
+}
+// smart: tỉ lệ nước đi có suy tính; còn lại đi ngẫu nhiên. Nước khôn trừ đi đòn đáp trả tốt nhất của đối thủ.
+function botMove(b, p, smart, side, o) {
+  const all = moves(b);
+  if (Math.random() > smart) return all[Math.floor(Math.random() * all.length)];
+  const w = weights(p), wo = weights(o);
+  let best, top = -1e9;
+  for (const m of all) {
+    const r = worth(b, m, side, w);
+    let reply = 0;
+    for (const n of moves(r.c)) reply = Math.max(reply, worth(r.c, n, 1 - side, wo).v);
+    let v = r.v - .6 * reply + Math.random() * 3;
+    if (r.v * attack(p) * defence(o) >= o.hp) v += 1000;
+    if (v > top) { top = v; best = m; }
+  }
+  return best;
+}
+
+// XP để lên cấp: 80 + 5×(L−1)²
+const NEED=Array.from({length:19},(_,i)=>80+5*i*i);
+// XP trung bình mỗi trận ở cấp 1,5,10,15,20 (mô phỏng)
+const XPMOB=[57,65,66,76,85], XPPK=[47,45,49,51,59];
+const interp=(t,l)=>{const x=[1,5,10,15,20];let k=0;while(k<3&&l>x[k+1])k++;return t[k]+(t[k+1]-t[k])*(l-x[k])/(x[k+1]-x[k])};
+// cấp yêu cầu, cấp boss, độ khôn, hệ
+const GATES=[[5,8,.85,0],[10,12,.9,1],[15,17,.95,2],[20,22,1,-1]];
+const BOSSGOLD=[200,350,500,1000];
+const ITEMS={potion:['🧪','Lọ máu',40,()=>`Hồi ${CFG.potion}% máu`],tonic:['💪','Thuốc tăng lực',60,()=>`+${CFG.tonic}% sát thương, 3 lượt`],armor:['🦺','Giáp tạm thời',50,()=>`Giảm ${CFG.guard}% sát thương nhận, 3 lượt`],vital:['💗','Máu thêm đầu trận',50,()=>`+${CFG.vital}% máu tối đa, tự dùng khi vào trận`]};
+const SKINS={'':['Mặc định',0,{}],gold:['Hoàng kim',600,{atk:8}],guard:['Hộ vệ',600,{def:8}],life:['Trường sinh',500,{hp:10}],legend:['Huyền thoại',2000,{atk:8,def:8,hp:8}]};
+// Hình SVG: 8 ô (0 lửa, 1 nước, 2 sét, 3 kiếm, 4 khiên, 5 máu, 6 kinh nghiệm, 7 kỹ năng) và đấu sĩ
+const grad = (id, a, b, c) => `<radialGradient id="${id}" cx=".5" cy=".4" r=".75"><stop offset="0" stop-color="${a}"/><stop offset=".55" stop-color="${b}"/><stop offset="1" stop-color="${c}"/></radialGradient>`;
+const lin = (id, a, b) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;
+const BG = [['#8a3413','#3d150c','#1b0b0a'],['#12588f','#0c2b52','#08142a'],['#5a2f9c','#2a1552','#120a26'],['#4a5578','#242c45','#10152a'],['#1f7a55','#0f3d31','#081d1a'],['#9c1f55','#4a1030','#200716'],['#5c3b8f','#2e1c52','#150d28'],['#7a5618','#37260f','#181006']];
+const SHAPE = [
+ `<path d="M33 6c4 12-6 14-3 23 3-2 4-5 4-8 9 7 17 15 17 26 0 11-9 17-19 17S13 68 13 56c0-9 5-14 9-20 0 5 1 8 4 10-3-17 10-22 7-40z" fill="url(#gFire)" stroke="#8c1d07" stroke-width="2"/><path d="M33 40c2 8 10 12 10 21a11 11 0 01-22 0c0-7 5-8 6-14 2 3 3 4 4 6 3-3 3-8 2-13z" fill="#ffe36b"/>`,
+ `<path d="M10 62q8-9 14-3 8 8 16 0t16 0q4 4-2 9c-12 7-32 7-42 0z" fill="#2aa8ea"/><path d="M32 8c8 14 18 24 18 37a18 18 0 01-36 0C14 32 24 22 32 8z" fill="url(#gWater)" stroke="#0a4f8a" stroke-width="2"/><path d="M22 44c0-7 4-11 7-15-1 8-5 10-3 19-2 0-4-1-4-4z" fill="#fff" opacity=".8"/>`,
+ `<circle cx="32" cy="38" r="23" fill="none" stroke="#a66bff" stroke-width="3" stroke-dasharray="22 8 10 6"/><path d="M38 6L17 41h13l-6 29 25-39H35z" fill="url(#gBolt)" stroke="#7a4b00" stroke-width="2" stroke-linejoin="round"/>`,
+ `<g id="sw"><path d="M46 10l8-3-2 9-27 33-6-5z" fill="url(#gSteel)" stroke="#26304d" stroke-width="1.5"/><path d="M13 41l18 16-4 4-18-16z" fill="#ffc94d" stroke="#7a4b00"/><path d="M15 54l5 5-8 9-5-5z" fill="#8a4b2a"/></g><use href="#sw" transform="matrix(-1 0 0 1 64 0)"/>`,
+ `<path d="M32 8l22 8v20c0 17-10 27-22 33C20 63 10 53 10 36V16z" fill="url(#gShield)" stroke="#ffd56a" stroke-width="4" stroke-linejoin="round"/><path d="M32 22l8 13-8 16-8-16z" fill="#7fe8ff" stroke="#fff"/><path d="M24 34l-10-7 2 10 8 4zm16 0l10-7-2 10-8 4z" fill="#ffd56a"/>`,
+ `<path d="M32 66C17 55 7 44 7 30 7 20 15 13 23 13c4 0 8 3 9 6 1-3 5-6 9-6 8 0 16 7 16 17 0 14-10 25-25 36z" fill="url(#gHeart)" stroke="#ffd56a" stroke-width="3"/><path d="M15 29c0-6 4-9 9-9-4 4-5 7-6 14-2-1-3-3-3-5z" fill="#fff" opacity=".8"/>`,
+ `<path d="M14 18h34v44H14z" fill="#f4dfae"/><path d="M20 27h22M20 35h22M20 43h22M20 51h14" stroke="#9a7340" stroke-width="2.5"/><rect x="9" y="11" width="44" height="10" rx="5" fill="#d9b06a" stroke="#7a5524"/><rect x="9" y="58" width="44" height="10" rx="5" fill="#d9b06a" stroke="#7a5524"/><circle cx="47" cy="52" r="7" fill="#b02a3c"/><path d="M45 58l-3 10 6-4 5 3-2-10z" fill="#b02a3c"/>`,
+ `<path d="M32 9l8 18 20 2-15 14 4 21-17-11-17 11 4-21L4 29l20-2z" fill="url(#gStar)" stroke="#8a5a00" stroke-width="2.5" stroke-linejoin="round"/><path d="M32 18l-4 13-12 2 14 3z" fill="#fff" opacity=".7"/><path d="M52 9v10M47 14h10M11 55v8M7 59h8" stroke="#ffe9a0" stroke-width="2"/>`
+];
+const DEFS = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>${lin('gFire','#ffcf3a','#e2300c')}${lin('gWater','#8ff0ff','#0b6fc4')}${lin('gBolt','#fff9c0','#ffb000')}${lin('gSteel','#fff','#8d9cc4')}${lin('gShield','#4fe0a0','#0d6a50')}${lin('gHeart','#ff7aa8','#c4104a')}${lin('gStar','#fff3a0','#f0a000')}${BG.map((c,i)=>grad('bg'+i,...c)).join('')}</defs>${SHAPE.map((s,i)=>`<symbol id="i${i}" viewBox="0 0 64 76">${s}</symbol>`).join('')}</svg>`;
+const tile = t => `<svg viewBox="0 0 64 64"><rect x="2" y="2" width="60" height="60" rx="11" fill="url(#bg${t})" stroke="#8d8577" stroke-width="3.5"/><rect x="6" y="6" width="52" height="52" rx="7" fill="none" stroke="#d8cdb4" stroke-opacity=".35"/><use href="#i${t}" x="7" y="3" width="50" height="58"/></svg>`;
+const icon = t => `<svg width="14" height="17" viewBox="0 0 64 76" style="vertical-align:-3px"><use href="#i${t}"/></svg>`;
+
+// Đấu sĩ chibi, quay mặt sang phải
+const eye = (x, c) => `<ellipse cx="${x}" cy="56" rx="6" ry="7.5" fill="#fff"/><ellipse cx="${x+1}" cy="57" rx="4.6" ry="6" fill="${c}"/><circle cx="${x+1.5}" cy="58" r="2.3" fill="#1a1020"/><circle cx="${x+3}" cy="54" r="1.8" fill="#fff"/><path d="M${x-7} 49q7-5 14 0" stroke="#3a1c14" stroke-width="2.2" fill="none"/>`;
+const HERO = [
+ { // Lửa
+  main:'#c7321c', trim:'#ffc94d', hair:'#e8611f', dark:'#a93410', iris:'#d98a14',
+  back:'<path d="M38 76C16 82 14 104 4 118q22-2 40-22z" fill="#9c1c22"/>',
+  head:'<path d="M27 52L14 40l15 1-9-18 19 10 1-21 15 16 11-19 4 22 18-9-8 19 11 3-13 10q-8-16-28-14-17 1-23 12z" fill="#e8611f" stroke="#8a2a08" stroke-width="2" stroke-linejoin="round"/>',
+  mouth:'<path d="M55 68q8 6 15-1-7 2-15 1z" fill="#fff" stroke="#6b2410" stroke-width="1.5"/>',
+  blade:'<path d="M92 92c-4-22 10-24 8-44 10 8 6 14 12 18-1-8 1-10 4-13 4 14-2 28-14 42z" fill="url(#gFire)" stroke="#8c1d07" stroke-width="1.5"/>' },
+ { // Nước
+  main:'#2e7fd0', trim:'#e8f7ff', hair:'#43c6d6', dark:'#1f8fa8', iris:'#1a8fd8',
+  back:'<path d="M33 38C4 40 18 80 3 108q24-4 30-34zM87 36c30 0 20 40 32 64q-28-4-34-36z" fill="#2fb0c6" stroke="#177d96" stroke-width="2"/>',
+  head:'<path d="M26 60Q20 20 60 20t35 40q-8-4-10-18-8 10-18 8l2-8q-14 14-32 12 4-4 5-9-10 6-16 15z" fill="#43c6d6" stroke="#177d96" stroke-width="2"/><path d="M60 22q-4-14 10-17-8 7-2 16z" fill="#43c6d6"/><path d="M30 34L12 22l6 14-10-1 18 12zM90 32l18-12-6 14 10-1-18 12z" fill="#e8f7ff" stroke="#5aa9d8" stroke-width="1.5"/>',
+  mouth:'<ellipse cx="63" cy="69" rx="4" ry="3.5" fill="#8a2a3a"/>',
+  blade:'<path d="M95 92L90 62l14-22 9 24-12 30z" fill="url(#gWater)" stroke="#e8f7ff" stroke-width="2"/><path d="M103 44l-4 46" stroke="#fff" opacity=".7"/>' },
+ { // Sét: pháp sư
+  main:'#5b35a8', trim:'#ffe14d', hair:'#e9d24a', dark:'#3a2072', iris:'#7b3fe0',
+  back:'<path d="M42 74C24 90 16 112 8 130q22 4 38-12z" fill="#3a2072"/>',
+  robe:'<path d="M42 78h36l14 52q-32 10-64 0z" fill="#5b35a8" stroke="#ffe14d" stroke-width="2.5" stroke-linejoin="round"/><path d="M60 82v50" stroke="#ffe14d" stroke-width="3"/><path d="M45 100h30" stroke="#8a5a2a" stroke-width="5"/><path d="M63 108l-7 11h6l-3 10 10-14h-6l3-7z" fill="#ffe14d"/>',
+  head:'<path d="M30 46q-8 18 2 30 2-14 10-22zM88 44q10 16 0 30-1-14-8-22z" fill="#e6e9ff" stroke="#8a90b8" stroke-width="1.5"/><path d="M36 38Q48 8 70 2q18-3 26 14-12-6-18 0 6 10 8 22z" fill="#4a2a92" stroke="#ffe14d" stroke-width="2" stroke-linejoin="round"/><path d="M12 44q48-20 96 0-20 8-48 0t-48 0z" fill="#5b35a8" stroke="#ffe14d" stroke-width="2.5"/><path d="M64 14l3 7 8 1-6 5 2 8-7-4-7 4 2-8-6-5 8-1z" fill="#ffe14d"/>',
+  mouth:'<path d="M56 68q7 3 14-2" stroke="#6b2410" stroke-width="2.5" fill="none"/>',
+  blade:'<path d="M94 132V44" stroke="#8a5a2a" stroke-width="5" stroke-linecap="round"/><circle cx="96" cy="34" r="13" fill="url(#gWater)" stroke="#ffe14d" stroke-width="3"/><path d="M98 22l-9 14h7l-4 12 13-17h-7l4-9z" fill="url(#gBolt)"/><path d="M110 20l8-6M112 38h8M82 18l-7-7" stroke="#c9a6ff" stroke-width="2.5" stroke-linecap="round"/>' }
+];
+// skin đổi màu áo, viền và hào quang
+const SKIN = { gold:['#c98a12','#fff3b0'], guard:['#3d6a80','#bfefff'], life:['#1f8a52','#d8ffd0'], legend:['#201a2e','#ff5ad0'] };
+function hero(el, skin) {
+  const h = { ...HERO[el] };
+  if (SKIN[skin]) {
+    const [m, t] = SKIN[skin];
+    if (h.robe) h.robe = h.robe.split(h.main).join(m).split(h.trim).join(t);
+    h.main = m; h.trim = t;
+  }
+  return `<svg class="f" viewBox="0 0 120 140" aria-hidden="true"><ellipse cx="60" cy="132" rx="42" ry="7" fill="${h.main}" opacity=".45"/>${h.back}
+  ${skin ? `<ellipse cx="60" cy="88" rx="56" ry="50" fill="${h.trim}" opacity=".13"/>` : ''}
+  <path d="M47 106h11l-3 26H41zM64 106h11l8 26H69z" fill="#3a3550"/><path d="M41 122h15l-1 11H38zM68 122h13l5 11H69z" fill="${h.main}" stroke="${h.trim}" stroke-width="1.5"/>
+  <path d="M42 76h36l6 36-13-5-11 9-11-9-13 5z" fill="${h.main}" stroke="${h.trim}" stroke-width="2.5" stroke-linejoin="round"/><path d="M60 80l8 9-8 13-8-13z" fill="${h.trim}"/>
+  ${h.robe || ''}
+  <circle cx="42" cy="80" r="9" fill="${h.main}" stroke="${h.trim}" stroke-width="2.5"/>
+  <ellipse cx="60" cy="52" rx="31" ry="28" fill="#ffd9bd"/>${eye(50,h.iris)}${eye(73,h.iris)}${h.mouth}${h.head}
+  ${h.blade}<path d="M76 80l18 10-4 8-18-9z" fill="${h.main}" stroke="${h.trim}" stroke-width="2"/><circle cx="94" cy="94" r="6.5" fill="#ffd9bd" stroke="#8a5a44"/></svg>`;
+}
+// Quái và boss
+function monster(el, boss) {
+  const h = HERO[el];
+  return `<svg class="f" viewBox="0 0 120 140" aria-hidden="true"><ellipse cx="60" cy="132" rx="44" ry="7" fill="${h.main}" opacity=".45"/>
+  <path d="M34 62L18 ${boss?14:32}l30 34zM82 48l28-${boss?34:16}-12 46z" fill="#e9dcc0" stroke="#6a5a40" stroke-width="2"/>${boss?`<path d="M36 70L2 56l12 24-10 8 30 8zM86 70l32-14-10 24 8 8-28 8z" fill="${h.dark}"/><path d="M46 40l4-22 10 14 10-14 4 22z" fill="#ffc94d" stroke="#8a5a00" stroke-width="2"/>`:''}
+  <path d="M60 36c28 0 44 30 42 62-1 22-14 34-42 34S19 120 18 98c-2-32 14-62 42-62z" fill="${h.main}" stroke="${h.dark}" stroke-width="4"/>
+  <path d="M34 66l22 8M86 66l-20 8" stroke="#1a1020" stroke-width="5" stroke-linecap="round"/><circle cx="48" cy="82" r="8" fill="#ffe14d"/><circle cx="74" cy="82" r="8" fill="#ffe14d"/><circle cx="50" cy="83" r="3.5" fill="#1a1020"/><circle cx="76" cy="83" r="3.5" fill="#1a1020"/>
+  <path d="M38 102q22 22 46 0-23 8-46 0z" fill="#3a0d18"/><path d="M45 105l5 9 5-6zM68 108l6 7 4-11z" fill="#fff"/></svg>`;
+}
+
+const TILE=['Lửa','Nước','Sét','Kiếm','Khiên','Hồi máu','Kinh nghiệm','Kỹ năng'];
+const $=id=>document.getElementById(id), wait=ms=>new Promise(r=>setTimeout(r,ms));
+let save={xp:[0,0],log:[],gold:100,inv:{potion:1,tonic:0,armor:0,vital:0},own:[''],skin:'',useVital:true,mute:false};
+try{const s=JSON.parse(localStorage.getItem('m3duel'));if(s&&s.xp)save={...save,...s}}catch(e){}
+const store=()=>{try{localStorage.setItem('m3duel',JSON.stringify(save))}catch(e){}};
+const cum=lv=>NEED.slice(0,lv-1).reduce((a,b)=>a+b,0);
+const levelOf=xp=>{let l=1;while(l<20&&xp>=cum(l+1))l++;return l};
+let b,P,turn,busy,over,sel,mode,turns,isBoss,used,net=null,me=0,game=0;
+const side=i=>mode==='net'?(i===me?0:1):i; // đấu online: mình luôn ở bên trái
+// âm thanh tổng hợp, bật sau lần chạm đầu tiên
+let ac;
+function tone(f,d=.12,type='triangle',at=0,to=f,vol=.18){
+  if(!ac||save.mute)return;
+  const t=ac.currentTime+at,o=ac.createOscillator(),g=ac.createGain();
+  o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(to,t+d);
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+d);
+  o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d);
+}
+const SFX={
+  pick:()=>tone(660,.06), bad:()=>tone(180,.18,'square',0,120,.1),
+  match:n=>[0,4,7].forEach((k,i)=>tone(440*2**((k+n*2)/12),.12,'triangle',i*.04)),
+  hit:()=>{tone(220,.25,'sawtooth',0,50,.25);tone(90,.2,'square',.02,40,.2)},
+  ult:()=>{tone(200,.5,'sawtooth',0,1400,.2);tone(120,.5,'square',.35,35,.25)},
+  item:()=>[523,784,1047].forEach((f,i)=>tone(f,.14,'sine',i*.07)),
+  coin:()=>{tone(988,.08,'square',0,988,.1);tone(1319,.25,'square',.08,1319,.1)},
+  win:()=>[523,659,784,1047].forEach((f,i)=>tone(f,.3,'triangle',i*.13)),
+  lose:()=>[392,330,262,196].forEach((f,i)=>tone(f,.3,'sawtooth',i*.17,f,.12))
+};
+document.addEventListener('pointerdown',()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')ac.resume()}catch(e){}},true);
+const view=i=>(mode==='duo'&&turn===1)||(mode==='net'&&me===1)?(i&~7)|(7-(i&7)):i; // đổi qua lại giữa ô hiển thị và ô thật
+const name=i=>mode==='net'?(i===me?'Bạn':'Đối thủ'):i===0?'Người 1':mode==='duo'?'Người 2':mode==='bot'?'Bot':isBoss?'Boss':'Quái';
+function hud(){
+  P.forEach((p,i)=>{$('c'+side(i)).className='card'+(i===turn&&!over?' on':'');
+    $('c'+side(i)).innerHTML=`<b>${icon(p.el)} ${name(i)}</b> · cấp ${p.lv}<div class="bar"><i style="width:${p.hp/p.max*100}%"></i></div>${p.hp}/${p.max} HP · 🛡️${p.shield}%${p.pow?' 💪'+p.pow:''}${p.guard?' 🦺'+p.guard:''}<div class="bar sk"><i style="width:${p.skill/CFG.skillNeed*100}%"></i></div>Tuyệt kỹ ${p.skill}/${CFG.skillNeed} · ⭐${p.xp}`});
+  mapInfo();itemBar();
+  const p=P[turn], mine=mode==='net'?turn===me:!(mode!=='duo'&&turn===1);
+  $('skill').disabled=busy||over||!mine||p.skill<CFG.skillMin;
+  $('skill').textContent=(p.armed?'Đã bật ×':'Tuyệt kỹ ×')+(1+Math.max(p.skill,CFG.skillMin)/CFG.skillNeed).toFixed(1);
+}
+function draw(){
+  [...$('board').children].forEach((d,v)=>{const i=view(v),t=b[i>>3][i&7];d.className=sel===i?'sel':'';if(d.dataset.t!=t){d.dataset.t=t;d.innerHTML=tile(t)}});
+}
+const gateNo=()=>save.gate||0;
+const canBoss=lv=>gateNo()<4&&lv>=GATES[gateNo()][0];
+function mapInfo(){
+  const on=!net&&$('mode').value==='map', lv=levelOf(save.xp[0]), g=gateNo();
+  $('map').hidden=!on;$('boss').hidden=!on||!canBoss(lv);
+  if(!on)return;
+  $('map').innerHTML=g<4?`<small>Bản đồ ${g+1}/4 · đạt cấp ${GATES[g][0]} để đấu boss cấp ${GATES[g][1]}</small>`:'<small>Đã hạ boss cuối. Bạn đã qua cả 4 bản đồ.</small>';
+  if(g<4)$('boss').textContent=`Đấu boss cấp ${GATES[g][1]}`;
+}
+const canUse=k=>k!=='vital'&&P&&!busy&&!over&&mode!=='duo'&&turn===me&&!used.now&&used[k]<2&&save.inv[k]>0&&!(k==='potion'&&P[me].hp>=P[me].max);
+function itemBar(){
+  $('items').hidden=mode==='duo';
+  ['potion','tonic','armor'].forEach(k=>{const e=$('use-'+k);e.textContent=`${ITEMS[k][0]} ${ITEMS[k][1].replace(' tạm thời','')} ×${save.inv[k]}`;e.disabled=!canUse(k)});
+}
+function itemEffect(p,k){
+  if(k==='potion')p.hp=Math.min(p.max,p.hp+Math.round(p.max*CFG.potion/100));
+  if(k==='tonic')p.pow=3;
+  if(k==='armor')p.guard=3;
+}
+function useItem(k){
+  if(!canUse(k))return;
+  save.inv[k]--;used[k]++;used.now=true;
+  if(net){store();shop();net.send({k:'item',item:k});return}
+  itemEffect(P[0],k);SFX.item();$('msg').textContent='Đã dùng '+ITEMS[k][1];store();shop();hud();
+}
+function shop(){
+  $('shopT').textContent=`Cửa hàng · 💰 ${save.gold}`;
+  const row=(info,label,off,act)=>{const d=document.createElement('div');d.className='shop';const s=document.createElement('span');s.innerHTML=info;const bt=document.createElement('button');bt.textContent=label;bt.disabled=off;bt.onclick=act;d.append(s,bt);$('shop').append(d)};
+  $('shop').innerHTML='';
+  for(const k in ITEMS){const [ic,n,cost,desc]=ITEMS[k];row(`${ic} <b>${n}</b> ×${save.inv[k]}<br><small>${desc()}</small>`,`Mua 💰${cost}`,save.gold<cost,()=>{save.gold-=cost;save.inv[k]++;SFX.coin();store();shop();itemBar()})}
+  const l=document.createElement('label');l.textContent='Dùng máu thêm đầu trận';const c=document.createElement('input');c.type='checkbox';c.checked=save.useVital;c.style.width='auto';c.onchange=()=>{save.useVital=c.checked;store()};l.append(c);$('shop').append(l);
+  for(const k in SKINS){const [n,cost,bn]=SKINS[k], mine=save.own.includes(k), on=save.skin===k;
+    const desc=Object.entries(bn).map(([a,v])=>`+${v}% ${{atk:'công',def:'thủ',hp:'máu'}[a]}`).join(', ')||'Không tăng chỉ số';
+    row(`👕 <b>Skin ${n}</b><br><small>${desc} · áp dụng trận sau</small>`,on?'Đang mặc':mine?'Mặc':`Mua 💰${cost}`,on||(!mine&&save.gold<cost),()=>{if(!mine){save.gold-=cost;save.own.push(k);SFX.coin()}save.skin=k;store();shop()})}
+}
+function start(boss){
+  if(window.leave)leave();me=0;
+  game++;mode=$('mode').value;isBoss=boss===true&&mode==='map';b=newBoard();turn=0;busy=over=false;sel=null;turns=0;
+  const lvl=i=>Math.min(20,Math.max(1,Math.round(+$('lv'+i).value)||1));
+  const make=(i,el,lv,bn)=>{if(levelOf(save.xp[i])!==lv)save.xp[i]=cum(lv);return fighter(el,lv,bn)};
+  const pve=mode!=='duo', bn={...(pve?SKINS[save.skin][2]:{})};
+  const lv0=lvl(0);
+  if(isBoss&&!canBoss(lv0))isBoss=false;
+  const vital=pve&&save.useVital&&save.inv.vital>0;
+  if(vital){save.inv.vital--;bn.hp=(bn.hp||0)+CFG.vital}
+  const own=make(0,+$("el0").value,lv0,bn);
+  let foe;
+  if(mode==='map'){
+    const gt=GATES[gateNo()]||GATES[3], any=Math.floor(Math.random()*3);
+    foe=fighter(isBoss&&gt[3]>=0?gt[3]:any,isBoss?gt[1]:own.lv+1);
+    foe.smart=isBoss?gt[2]:CFG.mobSmart/100;foe.mob=true;
+  }else{foe=make(1,+$('el1').value,lvl(1));foe.smart=1}
+  P=[own,foe];used={potion:0,tonic:0,armor:0,now:false};$('board').className='split';
+  store();shop();$('arena').innerHTML=hero(P[0].el,pve?save.skin:'')+(P[1].mob?monster(P[1].el,isBoss):hero(P[1].el)).replace('class="f"',isBoss?'class="f r big"':'class="f r"');
+  $('msg').textContent=(isBoss?'Trận boss! Bạn đi trước':'Người 1 đi trước')+(vital?' · đã dùng máu thêm':'');draw();hud();
+}
+function lunge(i,dmg){
+  const f=$('arena').children;if(!f[0].animate)return;
+  const x=i===0?120:-120, base=i?' scaleX(-1)':'';
+  f[i].animate([{transform:'translateX(0)'+base},{transform:`translateX(${x}px)`+base},{transform:'translateX(0)'+base}],420);
+  if(dmg)f[1-i].animate([{opacity:1},{opacity:.2},{opacity:1},{opacity:.2},{opacity:1}],520);
+}
+async function play(a,z){
+  const g=game;busy=true;sel=null;swap(b,a,z);
+  if(!runs(b).size){swap(b,a,z);busy=false;SFX.bad();$('msg').textContent='Nước đó không tạo được hàng 3';draw();return}
+  draw();hud();await wait(150);
+  used.now=true;const cnt=[0,0,0,0,0,0,0,0],far=[0,0,0,0,0,0,0,0];let combo=0;
+  for(let s=runs(b);s.size;s=runs(b)){
+    if(g!==game)return;
+    combo++;s.forEach(i=>{(mySide(i,turn)?cnt:far)[b[i>>3][i&7]]++;$('board').children[view(i)].classList.add('pop')});
+    SFX.match(Math.min(combo,8));
+    if(combo>1)$('msg').textContent='Combo ×'+combo;
+    await wait(230);if(g!==game)return;
+    const drop=Array(64).fill(0), fresh=collapse(b,s);
+    for(let c=0;c<8;c++){let w=7;for(let r=7;r>=0;r--)if(!s.has(r*8+c)){drop[w*8+c]=w-r;w--}for(;w>=0;w--)drop[w*8+c]=fresh[c]}
+    draw();
+    drop.forEach((d,i)=>{const e=$('board').children[view(i)];if(d&&e.animate)e.animate([{transform:`translateY(${-d*108}%)`},{transform:'none'}],{duration:240,easing:'ease-in'})});
+    await wait(270);
+  }
+  if(g!==game)return;
+  const p=P[turn],o=P[1-turn],r=apply(p,o,cnt,far);turns++;
+  lunge(side(turn),r.dmg);if(r.used)SFX.ult();else if(r.dmg)SFX.hit();if(r.heal)SFX.item();
+  $('msg').textContent=`${name(turn)}: ${r.used?'TUYỆT KỸ, ':''}${r.dmg} sát thương${r.heal?', hồi '+r.heal:''}${p.shield?', khiên '+p.shield+'%':''}${r.self?', tự trúng '+r.self:''}`;
+  if(o.hp<=0){finish(turn);return}
+  if(p.hp<=0){finish(1-turn);return}
+  hud();await wait(700);if(g!==game)return;
+  nextTurn();
+}
+function nextTurn(){
+  turn=1-turn;used.now=false;
+  if(!moves(b).length)b=newBoard();
+  busy=false;draw();hud();
+  if((mode==='map'||mode==='bot')&&turn===1)bot();
+}
+async function bot(){
+  const g=game;busy=true;hud();await wait(600);if(g!==game)return;
+  if(P[1].skill>=CFG.skillMin)P[1].armed=true;
+  const m=botMove(b,P[1],P[1].smart,1,P[0]);play(m.a,m.z);
+}
+function tryMove(a,z){
+  if(!net)return play(a,z);
+  if(turn!==me)return;
+  swap(b,a,z);const ok=runs(b).size;swap(b,a,z);sel=null;
+  if(!ok){SFX.bad();$('msg').textContent='Nước đó không tạo được hàng 3';draw();return}
+  busy=true;draw();net.send({k:'m',a,z,ult:P[me].armed});
+}
+function finishNet(w){
+  const won=w===me, xp=Math.round(won?P[me].xp+10+P[me].lv:P[me].xp*CFG.loseXp/100), gold=won?60:15;
+  save.xp[0]+=xp;save.gold+=gold;$('lv0').value=levelOf(save.xp[0]);store();
+  $('msg').textContent=`${won?'Bạn thắng!':'Đối thủ thắng!'} Bạn nhận ${xp} XP, 💰${gold}`;
+  if(won){SFX.win();setTimeout(SFX.coin,700)}else SFX.lose();
+  shop();hud();stats();
+}
+function finish(w){
+  over=true;busy=false;
+  if(mode==='net')return finishNet(w);
+  const beat=isBoss&&w===0, pve=mode!=='duo';
+  const got=P.map((p,i)=>Math.round(i===w?p.xp+10+P[0].lv:p.xp*CFG.loseXp/100));
+  const gold=!pve?0:beat?BOSSGOLD[gateNo()]:w===0?(mode==='bot'?40:30)+2*P[1].lv:10;
+  const ups=got.map((x,i)=>{if(pve&&i===1)return'';const before=levelOf(save.xp[i]);save.xp[i]+=x;const after=levelOf(save.xp[i]);$('lv'+i).value=after;return after>before?` · ${name(i)} lên cấp ${after}`:''}).join('');
+  if(beat)save.gate=gateNo()+1;
+  save.gold+=gold;
+  save.log.push({lv:P[0].lv,t:turns,w:got[w],l:got[1-w]});save.log=save.log.slice(-200);store();
+  $('msg').textContent=`${name(w)} thắng! ${pve?`Bạn nhận ${got[0]} XP, 💰${gold}`:`XP: +${got[w]} / +${got[1-w]}`}${ups}${beat?' · đã hạ boss!':''}`;
+  if(w===0||!pve){SFX.win();setTimeout(SFX.coin,700)}else SFX.lose();
+  shop();hud();stats();
+}
+function stats(){
+  const n=save.log.length, av=k=>(save.log.reduce((a,m)=>a+m[k],0)/n).toFixed(1);
+  $('log').innerHTML=n?`<p>${n} trận đã chơi: trung bình ${av('t')} lượt, XP thắng ${av('w')}, XP thua ${av('l')}.</p>`:'<p>Chưa có trận nào. Số liệu thật của bạn sẽ hiện ở đây.</p>';
+  $('log').innerHTML+=`<small>Người 1: ${save.xp[0]} XP. Số trận trong bảng là ước tính từ mô phỏng.</small>`;
+  $('tbl').innerHTML='<table><tr><th>Cấp</th><th>Cần để lên</th><th>Trận đánh quái</th><th>Trận PK</th></tr>'+NEED.map((x,i)=>`<tr><td>${i+1}</td><td>${x}</td><td>${Math.ceil(x/interp(XPMOB,i+1))}</td><td>${Math.ceil(x/interp(XPPK,i+1))}</td></tr>`).join('')+'</table>';
+}
+const LABEL={own:'Sát thương ô đúng hệ',sword:'Sát thương ô kiếm',other:'Sát thương ô khác hệ',shield:'% khiên mỗi ô',shieldMax:'% khiên tối đa',heal:'HP hồi mỗi ô',xp:'XP mỗi ô',hp:'HP cấp 1',hpUp:'HP thêm mỗi cấp',lvUp:'% công và thủ mỗi cấp',foeRate:'% tác dụng khi ăn bên địch',potion:'% máu hồi của lọ máu',tonic:'% tăng lực',guard:'% giáp tạm',vital:'% máu thêm đầu trận',skillNeed:'Ô để đầy tuyệt kỹ',skillMin:'Ô tối thiểu để dùng',mobSmart:'% nước đi khôn của quái',loseXp:'% XP khi thua'};
+for(const k in LABEL){const l=document.createElement('label');l.textContent=LABEL[k];const i=document.createElement('input');i.type='number';i.id='cfg-'+k;i.value=CFG[k];i.min=k==='skillNeed'||k==='hp'?1:0;i.onchange=()=>{const v=+i.value;if(v>=+i.min)CFG[k]=v;i.value=CFG[k];if(P)hud()};l.append(i);$('cfg').append(l)}
+document.body.insertAdjacentHTML('afterbegin',DEFS);
+$('legend').innerHTML=TILE.map((n,i)=>`<small>${icon(i)} ${n}</small>`).join('');
+['potion','tonic','armor'].forEach(k=>{const e=document.createElement('button');e.id='use-'+k;e.onclick=()=>useItem(k);$('items').append(e)});
+const muteLabel=()=>$('mute').textContent=save.mute?'🔇':'🔊';muteLabel();$('mute').onclick=()=>{save.mute=!save.mute;store();muteLabel();SFX.pick()};
+for(let v=0;v<64;v++)$('board').append(document.createElement('div'));
+let down=null;
+const cell=e=>[...$('board').children].indexOf(document.elementFromPoint(e.clientX,e.clientY));
+const adj=(a,z)=>Math.abs((a>>3)-(z>>3))+Math.abs((a&7)-(z&7))===1;
+$('board').onpointerdown=e=>{const v=cell(e);down=v<0?null:{v,x:e.clientX,y:e.clientY}};
+$('board').onpointerup=e=>{
+  if(!down||busy||over||(net&&turn!==me)){down=null;return}
+  const dx=e.clientX-down.x,dy=e.clientY-down.y,v=down.v;down=null;
+  const a=view(v);
+  if(Math.max(Math.abs(dx),Math.abs(dy))>18){
+    let r=v>>3,c=v&7;Math.abs(dx)>Math.abs(dy)?c+=Math.sign(dx):r+=Math.sign(dy);
+    if(r>=0&&r<8&&c>=0&&c<8)tryMove(a,view(r*8+c));return;
+  }
+  if(sel!==null&&adj(sel,a))tryMove(sel,a);else{sel=sel===a?null:a;SFX.pick();draw()}
+};
+$('skill').onclick=()=>{P[turn].armed=!P[turn].armed;hud()};
+$('new').onclick=()=>start(false);$('boss').onclick=()=>start(true);$('mode').onchange=()=>start(false);
+[0,1].forEach(i=>$('lv'+i).value=levelOf(save.xp[i]));
+stats();start();
+</script>
+
+<script>
+// Thách đấu online: hai máy dùng chung hạt giống ngẫu nhiên, chỉ gửi nước đi
+const FB_CONFIG = {
+  apiKey: "AIzaSyD3sAIkx83M8MoKlCTFACdRp8f0gzfslg4",
+  authDomain: "vil-match.firebaseapp.com",
+  databaseURL: "https://vil-match-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "vil-match",
+  appId: "1:92990516333:web:57556ebcaaff9a0ccaa364"
+};
+const VER = '82477b0f', TURN_SECONDS = 30, AWAY_SECONDS = 40;
+const DEFAULT_CFG = { ...CFG };
+const seeded = a => () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+
+// Kết nối Firebase, chỉ tải thư viện khi người chơi dùng online (chơi offline không cần)
+let fb;
+async function firebaseDb() {
+  if (window.TEST_DB) return window.TEST_DB;
+  if (!fb) {
+    for (const n of ['app', 'auth', 'database'])
+      await new Promise((ok, no) => { const s = document.createElement('script'); s.src = `https://www.gstatic.com/firebasejs/10.12.2/firebase-${n}-compat.js`; s.onload = ok; s.onerror = () => { s.remove(); no(new Error('Không tải được Firebase. Kiểm tra mạng rồi thử lại.')); }; document.head.append(s); });
+    if (!firebase.apps.length) firebase.initializeApp(FB_CONFIG);
+    const uid = (await firebase.auth().signInAnonymously()).user.uid, db = firebase.database();
+    const ref = p => db.ref('rooms/' + p);
+    fb = {
+      uid,
+      claim: async (path, val) => (await ref(path).transaction(cur => cur ? undefined : val)).committed,
+      get: async path => (await ref(path).get()).val(),
+      set: (path, val) => ref(path).set(val),
+      watch: (path, fn) => { const r = ref(path), h = s => fn(s.val()); r.on('value', h); return () => r.off('value', h); },
+      each: (path, fn) => { const r = ref(path), h = s => fn(s.val()); r.on('child_added', h); return () => r.off('child_added', h); },
+      // đánh dấu có mặt, tự chuyển thành vắng khi mất mạng
+      presence: path => { const c = db.ref('.info/connected'), h = s => { if (s.val()) ref(path).onDisconnect().set(false).then(() => ref(path).set(true)); }; c.on('value', h); return () => { c.off('value', h); ref(path).set(false); }; }
+    };
+  }
+  return fb;
+}
+
+const say = t => $('netState').textContent = t;
+const profile = (db, extra) => ({ uid: db.uid, el: +$('el0').value, lv: levelOf(save.xp[0]), skin: save.skin, v: VER, ...extra });
+let offs = [], clock = null;
+function leave() {
+  if (net && !over && net.started) net.send({ k: 'quit' });
+  offs.forEach(f => f()); offs = []; clearInterval(clock); clock = null;
+  $('timer').textContent = '';
+  if (net) { net = null; me = 0; random = Math.random; say(''); }
+}
+
+async function host() {
+  leave(); say('Đang tạo phòng…');
+  const db = await firebaseDb(), seed = Math.random() * 2 ** 31 | 0, p0 = profile(db, { seed });
+  let code;
+  for (let i = 0; i < 5; i++) {
+    code = String(100000 + Math.floor(Math.random() * 900000));
+    if (await db.claim(code + '/p0', p0)) break;
+    code = null;
+  }
+  if (!code) throw new Error('Không tạo được phòng, thử lại.');
+  say(`Mã phòng: ${code}. Gửi mã này cho bạn và chờ họ vào.`);
+  offs.push(db.presence(code + '/on/0'));
+  let begun = false;
+  offs.push(db.watch(code + '/p1', p1 => { if (p1 && !begun) { begun = true; begin(db, code, 0, p0, p1); } }));
+}
+
+async function join() {
+  leave();
+  const code = $('code').value.trim();
+  if (!/^\d{6}$/.test(code)) return say('Mã phòng gồm 6 chữ số.');
+  say('Đang vào phòng…');
+  const db = await firebaseDb(), p0 = await db.get(code + '/p0');
+  if (!p0) return say('Không có phòng này.');
+  if (p0.v !== VER) return say('Hai máy đang khác phiên bản. Cả hai hãy đóng game rồi mở lại khi có mạng.');
+  const p1 = profile(db);
+  if (!await db.claim(code + '/p1', p1)) return say('Phòng đã đủ người.');
+  offs.push(db.presence(code + '/on/1'));
+  begin(db, code, 1, p0, p1);
+}
+
+function begin(db, code, index, p0, p1) {
+  game++; Object.assign(CFG, DEFAULT_CFG);
+  let count = 0, chain = Promise.resolve(), away = 0, gone = false, left = TURN_SECONDS;
+  me = index; mode = 'net'; isBoss = false; turn = 0; busy = over = false; sel = null; turns = 0;
+  used = { potion: 0, tonic: 0, armor: 0, now: false };
+  random = seeded(p0.seed); b = newBoard();
+  P = [p0, p1].map(x => fighter(x.el, x.lv, (SKINS[x.skin] || SKINS[''])[2]));
+  net = { started: true, send: msg => db.set(`${code}/moves/m${String(count).padStart(4, '0')}`, { ...msg, by: index }) };
+  const html = [p0, p1].map(x => hero(x.el, x.skin));
+  $('arena').innerHTML = html[index] + html[1 - index].replace('class="f"', 'class="f r"');
+  $('board').className = 'split'; $('msg').textContent = index === 0 ? 'Bạn đi trước' : 'Đối thủ đi trước';
+  say(`Phòng ${code} · đang đấu`); $('onlineBox').open = false;
+  draw(); hud(); scrollTo(0, 0);
+  const g = game;
+  offs.push(db.each(code + '/moves', m => {
+    count++;
+    chain = chain.then(async () => {
+      if (g !== game || over) return;
+      left = TURN_SECONDS;
+      if (m.k === 'quit') return finish(1 - m.by);
+      if (m.by !== turn) return;
+      if (m.k === 'item') { itemEffect(P[turn], m.item); SFX.item(); $('msg').textContent = `${name(turn)} dùng ${ITEMS[m.item][1]}`; hud(); }
+      else if (m.k === 'skip') { apply(P[turn], P[1 - turn], Array(8).fill(0)); $('msg').textContent = `${name(turn)} hết giờ, mất lượt`; nextTurn(); }
+      else { P[turn].armed = m.ult; await play(m.a, m.z); }
+    });
+  }));
+  offs.push(db.watch(code + '/on/' + (1 - index), v => { gone = v === false; if (!gone) away = 0; }));
+  clock = setInterval(() => {
+    if (g !== game || over) { clearInterval(clock); $('timer').textContent = ''; return; }
+    if (gone && ++away >= AWAY_SECONDS) return finish(me);
+    if (busy && turn === me) return;
+    left = Math.max(0, left - 1);
+    $('timer').textContent = gone ? `Đối thủ mất kết nối, còn ${AWAY_SECONDS - away} giây` : `${turn === me ? 'Lượt bạn' : 'Lượt đối thủ'} · ${left} giây`;
+    if (!left && turn === me && !busy) { busy = true; net.send({ k: 'skip' }); }
+  }, 1000);
+}
+
+const run = f => () => f().catch(e => say(/permission/i.test(e.message) ? 'Firebase từ chối. Kiểm tra lại Rules.' : e.message));
+$('host').onclick = run(host); $('join').onclick = run(join);
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');</script>
+</body>
+</html>
