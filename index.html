@@ -32,6 +32,8 @@ main{max-width:440px;margin:auto;padding-left:max(16px,env(safe-area-inset-left,
 #board div.sel{outline:3px solid #fff;outline-offset:-3px}
 #board div.pop{opacity:0;transform:scale(.3);transition:.2s}
 .shop{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px}.shop span{min-width:0}#items button{padding:5px 8px;font-size:13px}
+#world,#battle{display:grid;gap:10px;min-width:0}#mapsvg{width:100%;height:auto;border-radius:12px;display:block}#wmsg{text-align:center;color:var(--gold);min-height:1.4em}
+.raze{animation:raze 1.4s ease-out;transform-origin:center bottom}@keyframes raze{0%,30%{transform:translateX(0) scale(1.15)}40%,60%,80%{transform:translateX(-5px)}50%,70%,90%{transform:translateX(5px)}}
 #msg{text-align:center;min-height:1.4em;color:var(--gold);font-weight:600}
 .arena{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid var(--line);padding:0 24px;height:130px;background:radial-gradient(60% 80% at 50% 100%,#2c3763,transparent)}
 .f{width:104px;height:122px}.f.r{transform:scaleX(-1)}.f.big{width:128px;height:130px}
@@ -50,18 +52,26 @@ small{color:var(--mute)}
 </head>
 <body>
 <main>
+  <details id="onlineBox"><summary>Thách đấu online</summary><div class="row" style="margin-top:8px"><button class="go" id="host">Tạo phòng</button><input id="code" inputmode="numeric" maxlength="6" placeholder="Mã 6 số" style="width:110px;font-size:16px"><button id="join">Vào phòng</button></div><p id="netState" aria-live="polite"></p></details>
+  <div id="world" hidden>
+    <div id="who" class="row"></div>
+    <svg id="mapsvg" viewBox="0 0 360 530" role="img" aria-label="Bản đồ bốn lâu đài"></svg>
+    <div id="wmsg" aria-live="polite"></div>
+    <div class="row"><button class="go" id="walk">Đi tiếp</button><button class="go" id="siege" hidden></button></div>
+  </div>
+  <div id="battle">
   <div class="hud"><div class="card" id="c0"></div><div class="card" id="c1"></div></div>
   <div id="map" class="row"></div>
-  <details id="onlineBox"><summary>Thách đấu online</summary><div class="row" style="margin-top:8px"><button class="go" id="host">Tạo phòng</button><input id="code" inputmode="numeric" maxlength="6" placeholder="Mã 6 số" style="width:110px;font-size:16px"><button id="join">Vào phòng</button></div><p id="netState" aria-live="polite"></p></details>
   <div id="timer" class="row"></div>
   <div id="sides"><b>◀ Phần của bạn</b><b>Phần của địch ▶</b></div>
   <div id="board" aria-label="Bàn cờ 8 nhân 8"></div>
   <div id="msg" aria-live="polite"></div>
   <div class="row" id="items"></div>
   <div class="arena" id="arena"></div>
-  <div class="row"><button id="mute"></button><button id="skill">Tuyệt kỹ</button><button class="go" id="new">Trận mới</button><button id="boss" hidden></button></div>
+  <div class="row"><button id="mute"></button><button id="skill">Tuyệt kỹ</button><button class="go" id="new">Trận mới</button></div>
   <div class="row" id="legend"></div>
   <small>Chạm 2 ô kề nhau hoặc vuốt. Nửa trái (xanh) là của bạn. Ăn ở nửa phải (đỏ) thì 80% tác dụng thuộc về địch, kể cả sát thương đánh ngược lại bạn.</small>
+  </div>
   <details><summary id="shopT">Cửa hàng</summary><div id="shop"></div></details>
   <details><summary>Chọn đấu sĩ (áp dụng ở trận mới)</summary>
     <label>Chế độ<select id="mode"><option value="map">Bản đồ quái và boss</option><option value="bot">PK với Bot</option><option value="duo">2 người chung máy</option></select></label>
@@ -70,7 +80,6 @@ small{color:var(--mute)}
     <label>Cấp người 1<input id="lv0" type="number" min="1" max="20"></label>
     <label>Cấp người 2 / Bot<input id="lv1" type="number" min="1" max="20"></label>
   </details>
-  <details><summary>Chỉnh chỉ số</summary><div id="cfg"></div></details>
   <details><summary>Kinh nghiệm và lên cấp</summary><div id="log"></div><div class="scroll" id="tbl"></div></details>
 </main>
 <script>
@@ -266,6 +275,59 @@ function monster(el, boss) {
   <path d="M38 102q22 22 46 0-23 8-46 0z" fill="#3a0d18"/><path d="M45 105l5 9 5-6zM68 108l6 7 4-11z" fill="#fff"/></svg>`;
 }
 
+// Bản đồ: đường đi qua 4 lâu đài, mỗi chặng 4 bước
+const STEPS = 4, FOE_CHANCE = .75;
+const ROAD = ['M250 488C300 440 180 470 90 420', 'M90 420C20 370 200 370 272 312', 'M272 312C350 250 190 240 88 204', 'M88 204C20 150 130 110 245 92'];
+const BOSSNAME = ['Hỏa thành', 'Thủy thành', 'Lôi thành', 'Ma vương thành'], ROOF = ['#d9442c', '#2e86d8', '#8a55d6', '#2b2233'];
+let walking = false, razed = -1;
+function castle(i, x, y) {
+  const down = i < gateNo(), next = i === gateNo();
+  const art = down
+    ? `<path d="M-30 14V-6l8 6 4-14 7 12 5-5v21zM8 14V-2l7-7 3 9 12-5v19z" fill="#6d6a75" stroke="#3a3842" stroke-width="2"/><path d="M-22 16l10-9 9 7 8-8 9 10z" fill="#55525c"/><g fill="#c9c6d2" opacity=".5"><circle cx="-4" cy="-10" r="6"/><circle cx="2" cy="-22" r="8"/><circle cx="-3" cy="-36" r="5"/></g>`
+    : `<g stroke="#2a2438" stroke-width="2"><path d="M-20 16V-10h40v26z" fill="#b9b2c6"/><path d="M-34 16V-22h16v38zM18 16V-22h16v38z" fill="#d3cde0"/><path d="M-10-10v-24h20v24z" fill="#d3cde0"/><path d="M-37-22l11-18 11 18zM15-22l11-18 11 18zM-14-34L0-56l14 22z" fill="${ROOF[i]}"/><path d="M-7 16V4q7-10 14 0v12z" fill="#3a2a22"/></g><path d="M0-56v-12l14 4-14 5" fill="#ffc94d"/>`;
+  const label = down ? 'Đã phá huỷ' : `Boss cấp ${GATES[i][1]} · cần cấp ${GATES[i][0]}`;
+  return `<g transform="translate(${x} ${y})"><ellipse cy="17" rx="44" ry="9" fill="#000" opacity=".25"/><g class="${i === razed ? 'raze' : ''}">${art}</g><rect x="-58" y="21" width="116" height="30" rx="7" fill="#141a2e" opacity=".85" stroke="${next ? '#ffc94d' : 'none'}"/><text y="33" text-anchor="middle" font-size="11" font-weight="700" fill="#eef1fb">${BOSSNAME[i]}</text><text y="46" text-anchor="middle" font-size="10" fill="#9aa6cc">${label}</text></g>`;
+}
+const spot = () => {
+  const g = Math.min(gateNo(), 3), road = $('road' + g);
+  const k = gateNo() > 3 ? 1 : (save.step || 0) / STEPS;
+  // dừng trước cổng lâu đài, không đè lên lâu đài
+  const p = road.getPointAtLength(road.getTotalLength() * (g ? .16 + k * .66 : k * .8));
+  return `translate(${p.x}px,${p.y}px)`;
+};
+function renderWorld() {
+  const g = gateNo(), lv = levelOf(save.xp[0]), atGate = g < 4 && (save.step || 0) >= STEPS;
+  const trees = [[40,480],[140,500],[330,420],[25,300],[190,330],[335,200],[180,150],[40,90],[130,40],[335,490],[180,420],[320,60]].map(([x, y]) => `<path d="M${x} ${y - 22}l12 20h-24z" fill="#2f7a4d"/><path d="M${x} ${y - 12}l14 20h-28z" fill="#276842"/>`).join('');
+  $('mapsvg').innerHTML = `<rect width="360" height="530" fill="#1d3b36"/><ellipse cx="300" cy="380" rx="120" ry="60" fill="#23483f"/><ellipse cx="50" cy="250" rx="110" ry="60" fill="#23483f"/><ellipse cx="220" cy="130" rx="150" ry="55" fill="#2a2a48"/>${trees}
+    ${ROAD.map((d, i) => `<path id="road${i}" d="${d}" fill="none" stroke="${i < g ? '#e8cf94' : '#a8905e'}" stroke-width="12" stroke-linecap="round"/><path d="${d}" fill="none" stroke="#6d5836" stroke-width="2" stroke-dasharray="4 9"/>`).join('')}
+    ${[[90,420],[272,312],[88,204],[245,92]].map(([x, y], i) => castle(i, x, y)).join('')}
+    <g id="walker">${hero(+$('el0').value, save.skin).replace('class="f"', 'x="-24" y="-48" width="48" height="56"')}</g>`;
+  razed = -1;
+  $('walker').style.transform = spot();
+  setTimeout(() => $('walker') && ($('walker').style.transition = 'transform .6s ease-in-out'), 30);
+  $('who').textContent = `Cấp ${lv}${lv < 20 ? ` · ${save.xp[0] - cum(lv)}/${NEED[lv - 1]} XP` : ''} · 💰${save.gold}`;
+  $('walk').textContent = atGate || g > 3 ? 'Săn quái' : 'Đi tiếp';
+  $('siege').hidden = !(atGate && canBoss(lv));
+  if (g < 4) $('siege').textContent = `Công phá ${BOSSNAME[g]}`;
+  $('wmsg').textContent = g > 3 ? 'Cả 4 lâu đài đã sụp đổ. Bạn đã giải phóng bản đồ!' : !atGate ? 'Bấm Đi tiếp để tiến về lâu đài.' : canBoss(lv) ? 'Cổng thành đã ở trước mặt!' : `Cần đạt cấp ${GATES[g][0]} mới đánh được boss. Hãy săn quái.`;
+}
+function view2(world) { $('world').hidden = !world; $('battle').hidden = world; }
+function showWorld() { if (window.leave) leave(); game++; over = true; busy = walking = false; view2(true); renderWorld(); scrollTo(0, 0); }
+async function walk() {
+  if (walking) return;
+  if (gateNo() > 3 || (save.step || 0) >= STEPS) return start(false);
+  walking = true; const g = game;
+  save.step = (save.step || 0) + 1; store(); SFX.pick();
+  $('walker').style.transform = spot();
+  await wait(650); if (g !== game) return;
+  if (save.step < STEPS && Math.random() < FOE_CHANCE) {
+    $('wmsg').textContent = '⚔️ Quái xuất hiện!'; SFX.bad(); await wait(700); if (g !== game) return;
+    walking = false; return start(false);
+  }
+  walking = false; renderWorld();
+}
+const goNew = () => $('mode').value === 'map' ? showWorld() : start(false);
+
 const TILE=['Lửa','Nước','Sét','Kiếm','Khiên','Hồi máu','Kinh nghiệm','Kỹ năng'];
 const $=id=>document.getElementById(id), wait=ms=>new Promise(r=>setTimeout(r,ms));
 let save={xp:[0,0],log:[],gold:100,inv:{potion:1,tonic:0,armor:0,vital:0},own:[''],skin:'',useVital:true,mute:false};
@@ -311,11 +373,7 @@ function draw(){
 const gateNo=()=>save.gate||0;
 const canBoss=lv=>gateNo()<4&&lv>=GATES[gateNo()][0];
 function mapInfo(){
-  const on=!net&&$('mode').value==='map', lv=levelOf(save.xp[0]), g=gateNo();
-  $('map').hidden=!on;$('boss').hidden=!on||!canBoss(lv);
-  if(!on)return;
-  $('map').innerHTML=g<4?`<small>Bản đồ ${g+1}/4 · đạt cấp ${GATES[g][0]} để đấu boss cấp ${GATES[g][1]}</small>`:'<small>Đã hạ boss cuối. Bạn đã qua cả 4 bản đồ.</small>';
-  if(g<4)$('boss').textContent=`Đấu boss cấp ${GATES[g][1]}`;
+  $('new').textContent=mode==='map'?(over?'Về bản đồ':'Rút lui'):mode==='net'?'Rời trận':'Trận mới';
 }
 const canUse=k=>k!=='vital'&&P&&!busy&&!over&&mode!=='duo'&&turn===me&&!used.now&&used[k]<2&&save.inv[k]>0&&!(k==='potion'&&P[me].hp>=P[me].max);
 function itemBar(){
@@ -344,6 +402,7 @@ function shop(){
     row(`👕 <b>Skin ${n}</b><br><small>${desc} · áp dụng trận sau</small>`,on?'Đang mặc':mine?'Mặc':`Mua 💰${cost}`,on||(!mine&&save.gold<cost),()=>{if(!mine){save.gold-=cost;save.own.push(k);SFX.coin()}save.skin=k;store();shop()})}
 }
 function start(boss){
+  view2(false);scrollTo(0,0);
   if(window.leave)leave();me=0;
   game++;mode=$('mode').value;isBoss=boss===true&&mode==='map';b=newBoard();turn=0;busy=over=false;sel=null;turns=0;
   const lvl=i=>Math.min(20,Math.max(1,Math.round(+$('lv'+i).value)||1));
@@ -428,7 +487,7 @@ function finish(w){
   const got=P.map((p,i)=>Math.round(i===w?p.xp+10+P[0].lv:p.xp*CFG.loseXp/100));
   const gold=!pve?0:beat?BOSSGOLD[gateNo()]:w===0?(mode==='bot'?40:30)+2*P[1].lv:10;
   const ups=got.map((x,i)=>{if(pve&&i===1)return'';const before=levelOf(save.xp[i]);save.xp[i]+=x;const after=levelOf(save.xp[i]);$('lv'+i).value=after;return after>before?` · ${name(i)} lên cấp ${after}`:''}).join('');
-  if(beat)save.gate=gateNo()+1;
+  if(beat){razed=gateNo();save.gate=razed+1;save.step=0}
   save.gold+=gold;
   save.log.push({lv:P[0].lv,t:turns,w:got[w],l:got[1-w]});save.log=save.log.slice(-200);store();
   $('msg').textContent=`${name(w)} thắng! ${pve?`Bạn nhận ${got[0]} XP, 💰${gold}`:`XP: +${got[w]} / +${got[1-w]}`}${ups}${beat?' · đã hạ boss!':''}`;
@@ -441,8 +500,6 @@ function stats(){
   $('log').innerHTML+=`<small>Người 1: ${save.xp[0]} XP. Số trận trong bảng là ước tính từ mô phỏng.</small>`;
   $('tbl').innerHTML='<table><tr><th>Cấp</th><th>Cần để lên</th><th>Trận đánh quái</th><th>Trận PK</th></tr>'+NEED.map((x,i)=>`<tr><td>${i+1}</td><td>${x}</td><td>${Math.ceil(x/interp(XPMOB,i+1))}</td><td>${Math.ceil(x/interp(XPPK,i+1))}</td></tr>`).join('')+'</table>';
 }
-const LABEL={own:'Sát thương ô đúng hệ',sword:'Sát thương ô kiếm',other:'Sát thương ô khác hệ',shield:'% khiên mỗi ô',shieldMax:'% khiên tối đa',heal:'HP hồi mỗi ô',xp:'XP mỗi ô',hp:'HP cấp 1',hpUp:'HP thêm mỗi cấp',lvUp:'% công và thủ mỗi cấp',foeRate:'% tác dụng khi ăn bên địch',potion:'% máu hồi của lọ máu',tonic:'% tăng lực',guard:'% giáp tạm',vital:'% máu thêm đầu trận',skillNeed:'Ô để đầy tuyệt kỹ',skillMin:'Ô tối thiểu để dùng',mobSmart:'% nước đi khôn của quái',loseXp:'% XP khi thua'};
-for(const k in LABEL){const l=document.createElement('label');l.textContent=LABEL[k];const i=document.createElement('input');i.type='number';i.id='cfg-'+k;i.value=CFG[k];i.min=k==='skillNeed'||k==='hp'?1:0;i.onchange=()=>{const v=+i.value;if(v>=+i.min)CFG[k]=v;i.value=CFG[k];if(P)hud()};l.append(i);$('cfg').append(l)}
 document.body.insertAdjacentHTML('afterbegin',DEFS);
 $('legend').innerHTML=TILE.map((n,i)=>`<small>${icon(i)} ${n}</small>`).join('');
 ['potion','tonic','armor'].forEach(k=>{const e=document.createElement('button');e.id='use-'+k;e.onclick=()=>useItem(k);$('items').append(e)});
@@ -463,9 +520,11 @@ $('board').onpointerup=e=>{
   if(sel!==null&&adj(sel,a))tryMove(sel,a);else{sel=sel===a?null:a;SFX.pick();draw()}
 };
 $('skill').onclick=()=>{P[turn].armed=!P[turn].armed;hud()};
-$('new').onclick=()=>start(false);$('boss').onclick=()=>start(true);$('mode').onchange=()=>start(false);
+$('new').onclick=goNew;$('walk').onclick=walk;$('siege').onclick=()=>start(true);$('mode').onchange=goNew;
+$('el0').onchange=()=>{if(!$('world').hidden)renderWorld()};
+$('lv0').onchange=()=>{const v=Math.min(20,Math.max(1,Math.round(+$('lv0').value)||1));$('lv0').value=v;save.xp[0]=cum(v);store();if(!$('world').hidden)renderWorld()};
 [0,1].forEach(i=>$('lv'+i).value=levelOf(save.xp[i]));
-stats();start();
+stats();shop();goNew();
 </script>
 
 <script>
@@ -477,7 +536,7 @@ const FB_CONFIG = {
   projectId: "vil-match",
   appId: "1:92990516333:web:57556ebcaaff9a0ccaa364"
 };
-const VER = '82477b0f', TURN_SECONDS = 30, AWAY_SECONDS = 40;
+const VER = '7b187c90', TURN_SECONDS = 30, AWAY_SECONDS = 40;
 const DEFAULT_CFG = { ...CFG };
 const seeded = a => () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
@@ -557,7 +616,7 @@ function begin(db, code, index, p0, p1) {
   $('arena').innerHTML = html[index] + html[1 - index].replace('class="f"', 'class="f r"');
   $('board').className = 'split'; $('msg').textContent = index === 0 ? 'Bạn đi trước' : 'Đối thủ đi trước';
   say(`Phòng ${code} · đang đấu`); $('onlineBox').open = false;
-  draw(); hud(); scrollTo(0, 0);
+  view2(false); draw(); hud(); scrollTo(0, 0);
   const g = game;
   offs.push(db.each(code + '/moves', m => {
     count++;
@@ -585,6 +644,7 @@ function begin(db, code, index, p0, p1) {
 const run = f => () => f().catch(e => say(/permission/i.test(e.message) ? 'Firebase từ chối. Kiểm tra lại Rules.' : e.message));
 $('host').onclick = run(host); $('join').onclick = run(join);
 </script>
+<p style="text-align:center;font-size:11px;color:#9aa6cc">Phiên bản 1.1 · 7b187c90</p>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');</script>
 </body>
 </html>
