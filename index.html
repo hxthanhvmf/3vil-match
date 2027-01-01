@@ -34,9 +34,11 @@ main{max-width:440px;margin:auto;padding-left:max(16px,env(safe-area-inset-left,
 .shop{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px}.shop span{min-width:0}#items button{padding:5px 8px;font-size:13px}
 #world,#battle{display:grid;gap:10px;min-width:0}#mapsvg{width:100%;height:auto;border-radius:12px;display:block}#wmsg{text-align:center;color:var(--gold);min-height:1.4em}
 .raze{animation:raze 1.4s ease-out;transform-origin:center bottom}@keyframes raze{0%,30%{transform:translateX(0) scale(1.15)}40%,60%,80%{transform:translateX(-5px)}50%,70%,90%{transform:translateX(5px)}}
+#train{display:grid;gap:10px;background:var(--panel);border-radius:10px;padding:12px}#train label{display:flex;justify-content:space-between;align-items:center}
+#tabs button{flex:1;padding:8px 4px;font-weight:700}#tabs button.sel{background:var(--gold);color:#201600;border-color:var(--gold)}
 #msg{text-align:center;min-height:1.4em;color:var(--gold);font-weight:600}
-.arena{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid var(--line);padding:0 24px;height:130px;background:radial-gradient(60% 80% at 50% 100%,#2c3763,transparent)}
-.f{width:104px;height:122px}.f.r{transform:scaleX(-1)}.f.big{width:128px;height:130px}
+.arena{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid var(--line);padding:0 24px;height:90px;background:radial-gradient(60% 80% at 50% 100%,#2c3763,transparent)}
+.f{width:72px;height:84px}.f.r{transform:scaleX(-1)}.f.big{width:88px;height:92px}
 button,select,input{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
 button{cursor:pointer}button:disabled{opacity:.4}
 button.go{background:var(--gold);color:#201600;border-color:var(--gold);font-weight:700}
@@ -51,8 +53,19 @@ small{color:var(--mute)}
 </style>
 </head>
 <body>
+<style>#lobby,#chat{display:grid;gap:8px;background:var(--panel);border-radius:10px;padding:10px}#chatLog{height:150px;overflow-y:auto;overflow-wrap:anywhere;background:var(--bg);border-radius:8px;padding:6px 8px}#chat button.sel{border-color:var(--gold);color:var(--gold)}</style>
 <main>
-  <details id="onlineBox"><summary>Thách đấu online</summary><div class="row" style="margin-top:8px"><button class="go" id="host">Tạo phòng</button><input id="code" inputmode="numeric" maxlength="6" placeholder="Mã 6 số" style="width:110px;font-size:16px"><button id="join">Vào phòng</button></div><p id="netState" aria-live="polite"></p></details>
+  <nav class="row" id="tabs"><button data-tab="map">⚔️ Diệt quỷ</button><button data-tab="net">🌐 Online</button><button data-tab="train">🤖 Đấu tập</button></nav>
+  <div id="lobby" hidden>
+    <div class="row"><input id="nick" maxlength="16" placeholder="Nickname của bạn" style="width:170px;font-size:16px"><button id="nickSave">Lưu tên</button></div>
+    <div class="row"><button class="go" id="host">Tạo phòng</button><input id="code" inputmode="numeric" maxlength="6" placeholder="Mã 6 số" style="width:100px;font-size:16px"><button id="join">Vào phòng</button></div>
+    <div id="players"></div>
+  </div>
+  <div id="train" hidden>
+    <label>Chế độ<select id="mode"><option value="bot">Đấu với Bot</option><option value="duo">2 người chung máy</option></select></label>
+    <label>Hệ đối thủ<select id="el1"><option value="0">Lửa</option><option value="1" selected>Nước</option><option value="2">Sét</option></select></label>
+    <button class="go" id="fight">Bắt đầu</button>
+  </div>
   <div id="world" hidden>
     <div id="who" class="row"></div>
     <svg id="mapsvg" viewBox="0 0 360 530" role="img" aria-label="Bản đồ bốn lâu đài"></svg>
@@ -72,13 +85,10 @@ small{color:var(--mute)}
   <div class="row" id="legend"></div>
   <small>Chạm 2 ô kề nhau hoặc vuốt. Nửa trái (xanh) là của bạn. Ăn ở nửa phải (đỏ) thì 80% tác dụng thuộc về địch, kể cả sát thương đánh ngược lại bạn.</small>
   </div>
+<div id="chat" hidden><div class="row"><button id="chatAll">Chung</button><button id="chatOne" hidden></button></div><div id="chatLog"></div><form id="chatForm" class="row"><input id="chatText" maxlength="200" placeholder="Nhắn tin…" style="flex:1;min-width:0;font-size:16px"><button>Gửi</button></form></div><p id="netState" aria-live="polite" style="text-align:center;color:#ffc94d;margin:0"></p>
   <details><summary id="shopT">Cửa hàng</summary><div id="shop"></div></details>
-  <details><summary>Chọn đấu sĩ (áp dụng ở trận mới)</summary>
-    <label>Chế độ<select id="mode"><option value="map">Bản đồ quái và boss</option><option value="bot">PK với Bot</option><option value="duo">2 người chung máy</option></select></label>
-    <label>Hệ người 1<select id="el0"><option value="0">Lửa</option><option value="1">Nước</option><option value="2">Sét</option></select></label>
-    <label>Hệ người 2 / Bot<select id="el1"><option value="0">Lửa</option><option value="1" selected>Nước</option><option value="2">Sét</option></select></label>
-    <label>Cấp người 1<input id="lv0" type="number" min="1" max="20"></label>
-    <label>Cấp người 2 / Bot<input id="lv1" type="number" min="1" max="20"></label>
+  <details><summary>Nhân vật</summary>
+    <label>Hệ của bạn<select id="el0"><option value="0">Lửa</option><option value="1">Nước</option><option value="2">Sét</option></select></label>
   </details>
   <details><summary>Kinh nghiệm và lên cấp</summary><div id="log"></div><div class="scroll" id="tbl"></div></details>
 </main>
@@ -87,7 +97,13 @@ small{color:var(--mute)}
 const CFG = { own: 16, sword: 13, other: 10, shield: 5, shieldMax: 50, heal: 6, xp: 10, hp: 400, hpUp: 5, lvUp: 1, skillNeed: 10, skillMin: 8, mobSmart: 60, potion: 25, tonic: 30, guard: 30, vital: 20, loseXp: 30, foeRate: 80 };
 // 0 lửa, 1 nước, 2 sét, 3 kiếm, 4 khiên, 5 máu, 6 kinh nghiệm, 7 kỹ năng, -1 ô chưa biết (bot tính trước)
 let random = Math.random; // đấu online thay bằng bộ sinh có hạt giống
-const rnd = () => Math.floor(random() * 8);
+let TYPES = [0,1,2,3,4,5,6,7];
+const rnd = () => TYPES[Math.floor(random() * TYPES.length)];
+// bỏ một hệ không ai dùng; hai bên cùng hệ thì bỏ ngẫu nhiên 1 trong 2 hệ còn lại
+function setTypes(a, b) {
+  const others = [0,1,2].filter(e => e !== a && e !== b), out = others[Math.floor(random() * others.length)];
+  TYPES = [0,1,2,3,4,5,6,7].filter(t => t !== out);
+}
 function runs(b) {
   const s = new Set();
   for (let r = 0; r < 8; r++) for (let c = 0; c < 6; c++)
@@ -196,10 +212,10 @@ function botMove(b, p, smart, side, o) {
   return best;
 }
 
-// XP để lên cấp: 80 + 5×(L−1)²
-const NEED=Array.from({length:19},(_,i)=>80+5*i*i);
+// XP để lên cấp: bắt đầu 80, mức tăng 5, 11, 19, 29… (sai phân bậc 2 tăng ngặt: 6, 8, 10…)
+const NEED=Array.from({length:19},(_,n)=>{let x=80;for(let k=0;k<n;k++)x+=k*k+5*k+5;return x});
 // XP trung bình mỗi trận ở cấp 1,5,10,15,20 (mô phỏng)
-const XPMOB=[57,65,66,76,85], XPPK=[47,45,49,51,59];
+const XPMOB=[71,79,86,94,99], XPPK=[49,55,57,61,69];
 const interp=(t,l)=>{const x=[1,5,10,15,20];let k=0;while(k<3&&l>x[k+1])k++;return t[k]+(t[k+1]-t[k])*(l-x[k])/(x[k+1]-x[k])};
 // cấp yêu cầu, cấp boss, độ khôn, hệ
 const GATES=[[5,8,.85,0],[10,12,.9,1],[15,17,.95,2],[20,22,1,-1]];
@@ -311,8 +327,21 @@ function renderWorld() {
   if (g < 4) $('siege').textContent = `Công phá ${BOSSNAME[g]}`;
   $('wmsg').textContent = g > 3 ? 'Cả 4 lâu đài đã sụp đổ. Bạn đã giải phóng bản đồ!' : !atGate ? 'Bấm Đi tiếp để tiến về lâu đài.' : canBoss(lv) ? 'Cổng thành đã ở trước mặt!' : `Cần đạt cấp ${GATES[g][0]} mới đánh được boss. Hãy săn quái.`;
 }
-function view2(world) { $('world').hidden = !world; $('battle').hidden = world; }
-function showWorld() { if (window.leave) leave(); game++; over = true; busy = walking = false; view2(true); renderWorld(); scrollTo(0, 0); }
+// màn đang xem: world, train, lobby (chỉ có ở bản online) hoặc battle
+function view2(v) {
+  for (const id of ['world', 'train', 'lobby', 'battle']) if ($(id)) $(id).hidden = id !== v;
+  if ($('chat')) $('chat').hidden = tab !== 'net';
+  for (const e of $('tabs').children) e.classList.toggle('sel', e.dataset.tab === tab);
+}
+function showTab(t) {
+  if (window.leave) leave();
+  tab = t; game++; over = true; busy = walking = false;
+  view2(t === 'map' ? 'world' : t === 'net' ? 'lobby' : 'train');
+  if (t === 'map') renderWorld();
+  if (t === 'net') enterLobby();
+  scrollTo(0, 0);
+}
+
 async function walk() {
   if (walking) return;
   if (gateNo() > 3 || (save.step || 0) >= STEPS) return start(false);
@@ -326,7 +355,7 @@ async function walk() {
   }
   walking = false; renderWorld();
 }
-const goNew = () => $('mode').value === 'map' ? showWorld() : start(false);
+const goNew = () => tab === 'train' ? start(false) : showTab(tab);
 
 const TILE=['Lửa','Nước','Sét','Kiếm','Khiên','Hồi máu','Kinh nghiệm','Kỹ năng'];
 const $=id=>document.getElementById(id), wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -335,7 +364,7 @@ try{const s=JSON.parse(localStorage.getItem('m3duel'));if(s&&s.xp)save={...save,
 const store=()=>{try{localStorage.setItem('m3duel',JSON.stringify(save))}catch(e){}};
 const cum=lv=>NEED.slice(0,lv-1).reduce((a,b)=>a+b,0);
 const levelOf=xp=>{let l=1;while(l<20&&xp>=cum(l+1))l++;return l};
-let b,P,turn,busy,over,sel,mode,turns,isBoss,used,net=null,me=0,game=0;
+let b,P,turn,busy,over,sel,mode,turns,isBoss,used,net=null,me=0,game=0,tab='map',names=['',''];
 const side=i=>mode==='net'?(i===me?0:1):i; // đấu online: mình luôn ở bên trái
 // âm thanh tổng hợp, bật sau lần chạm đầu tiên
 let ac;
@@ -358,10 +387,11 @@ const SFX={
 };
 document.addEventListener('pointerdown',()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state!=='running')ac.resume()}catch(e){}},true);
 const view=i=>(mode==='duo'&&turn===1)||(mode==='net'&&me===1)?(i&~7)|(7-(i&7)):i; // đổi qua lại giữa ô hiển thị và ô thật
-const name=i=>mode==='net'?(i===me?'Bạn':'Đối thủ'):i===0?'Người 1':mode==='duo'?'Người 2':mode==='bot'?'Bot':isBoss?'Boss':'Quái';
+const esc=t=>String(t).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const name=i=>mode==='net'?(i===me?'Bạn':names[i]||'Đối thủ'):i===0?'Người 1':mode==='duo'?'Người 2':mode==='bot'?'Bot':isBoss?'Boss':'Quái';
 function hud(){
   P.forEach((p,i)=>{$('c'+side(i)).className='card'+(i===turn&&!over?' on':'');
-    $('c'+side(i)).innerHTML=`<b>${icon(p.el)} ${name(i)}</b> · cấp ${p.lv}<div class="bar"><i style="width:${p.hp/p.max*100}%"></i></div>${p.hp}/${p.max} HP · 🛡️${p.shield}%${p.pow?' 💪'+p.pow:''}${p.guard?' 🦺'+p.guard:''}<div class="bar sk"><i style="width:${p.skill/CFG.skillNeed*100}%"></i></div>Tuyệt kỹ ${p.skill}/${CFG.skillNeed} · ⭐${p.xp}`});
+    $('c'+side(i)).innerHTML=`<b>${icon(p.el)} ${esc(name(i))}</b> · cấp ${p.lv}<div class="bar"><i style="width:${p.hp/p.max*100}%"></i></div>${p.hp}/${p.max} HP · 🛡️${p.shield}%${p.pow?' 💪'+p.pow:''}${p.guard?' 🦺'+p.guard:''}<div class="bar sk"><i style="width:${p.skill/CFG.skillNeed*100}%"></i></div>Tuyệt kỹ ${p.skill}/${CFG.skillNeed} · ⭐${p.xp}`});
   mapInfo();itemBar();
   const p=P[turn], mine=mode==='net'?turn===me:!(mode!=='duo'&&turn===1);
   $('skill').disabled=busy||over||!mine||p.skill<CFG.skillMin;
@@ -402,24 +432,22 @@ function shop(){
     row(`👕 <b>Skin ${n}</b><br><small>${desc} · áp dụng trận sau</small>`,on?'Đang mặc':mine?'Mặc':`Mua 💰${cost}`,on||(!mine&&save.gold<cost),()=>{if(!mine){save.gold-=cost;save.own.push(k);SFX.coin()}save.skin=k;store();shop()})}
 }
 function start(boss){
-  view2(false);scrollTo(0,0);
+  view2('battle');scrollTo(0,0);
   if(window.leave)leave();me=0;
-  game++;mode=$('mode').value;isBoss=boss===true&&mode==='map';b=newBoard();turn=0;busy=over=false;sel=null;turns=0;
-  const lvl=i=>Math.min(20,Math.max(1,Math.round(+$('lv'+i).value)||1));
-  const make=(i,el,lv,bn)=>{if(levelOf(save.xp[i])!==lv)save.xp[i]=cum(lv);return fighter(el,lv,bn)};
+  game++;mode=tab==='map'?'map':$('mode').value;isBoss=boss===true&&mode==='map';turn=0;busy=over=false;sel=null;turns=0;
   const pve=mode!=='duo', bn={...(pve?SKINS[save.skin][2]:{})};
-  const lv0=lvl(0);
+  const lv0=levelOf(save.xp[0]);
   if(isBoss&&!canBoss(lv0))isBoss=false;
   const vital=pve&&save.useVital&&save.inv.vital>0;
   if(vital){save.inv.vital--;bn.hp=(bn.hp||0)+CFG.vital}
-  const own=make(0,+$("el0").value,lv0,bn);
+  const own=fighter(+$('el0').value,lv0,bn);
   let foe;
   if(mode==='map'){
     const gt=GATES[gateNo()]||GATES[3], any=Math.floor(Math.random()*3);
     foe=fighter(isBoss&&gt[3]>=0?gt[3]:any,isBoss?gt[1]:own.lv+1);
     foe.smart=isBoss?gt[2]:CFG.mobSmart/100;foe.mob=true;
-  }else{foe=make(1,+$('el1').value,lvl(1));foe.smart=1}
-  P=[own,foe];used={potion:0,tonic:0,armor:0,now:false};$('board').className='split';
+  }else{foe=fighter(+$('el1').value,lv0);foe.smart=1}
+  P=[own,foe];setTypes(own.el,foe.el);b=newBoard();legend();used={potion:0,tonic:0,armor:0,now:false};$('board').className='split';
   store();shop();$('arena').innerHTML=hero(P[0].el,pve?save.skin:'')+(P[1].mob?monster(P[1].el,isBoss):hero(P[1].el)).replace('class="f"',isBoss?'class="f r big"':'class="f r"');
   $('msg').textContent=(isBoss?'Trận boss! Bạn đi trước':'Người 1 đi trước')+(vital?' · đã dùng máu thêm':'');draw();hud();
 }
@@ -475,7 +503,7 @@ function tryMove(a,z){
 }
 function finishNet(w){
   const won=w===me, xp=Math.round(won?P[me].xp+10+P[me].lv:P[me].xp*CFG.loseXp/100), gold=won?60:15;
-  save.xp[0]+=xp;save.gold+=gold;$('lv0').value=levelOf(save.xp[0]);store();
+  save.xp[0]+=xp;save.gold+=gold;store();
   $('msg').textContent=`${won?'Bạn thắng!':'Đối thủ thắng!'} Bạn nhận ${xp} XP, 💰${gold}`;
   if(won){SFX.win();setTimeout(SFX.coin,700)}else SFX.lose();
   shop();hud();stats();
@@ -486,7 +514,7 @@ function finish(w){
   const beat=isBoss&&w===0, pve=mode!=='duo';
   const got=P.map((p,i)=>Math.round(i===w?p.xp+10+P[0].lv:p.xp*CFG.loseXp/100));
   const gold=!pve?0:beat?BOSSGOLD[gateNo()]:w===0?(mode==='bot'?40:30)+2*P[1].lv:10;
-  const ups=got.map((x,i)=>{if(pve&&i===1)return'';const before=levelOf(save.xp[i]);save.xp[i]+=x;const after=levelOf(save.xp[i]);$('lv'+i).value=after;return after>before?` · ${name(i)} lên cấp ${after}`:''}).join('');
+  const ups=got.map((x,i)=>{if(pve&&i===1)return'';const before=levelOf(save.xp[i]);save.xp[i]+=x;const after=levelOf(save.xp[i]);return after>before?` · ${name(i)} lên cấp ${after}`:''}).join('');
   if(beat){razed=gateNo();save.gate=razed+1;save.step=0}
   save.gold+=gold;
   save.log.push({lv:P[0].lv,t:turns,w:got[w],l:got[1-w]});save.log=save.log.slice(-200);store();
@@ -498,10 +526,10 @@ function stats(){
   const n=save.log.length, av=k=>(save.log.reduce((a,m)=>a+m[k],0)/n).toFixed(1);
   $('log').innerHTML=n?`<p>${n} trận đã chơi: trung bình ${av('t')} lượt, XP thắng ${av('w')}, XP thua ${av('l')}.</p>`:'<p>Chưa có trận nào. Số liệu thật của bạn sẽ hiện ở đây.</p>';
   $('log').innerHTML+=`<small>Người 1: ${save.xp[0]} XP. Số trận trong bảng là ước tính từ mô phỏng.</small>`;
-  $('tbl').innerHTML='<table><tr><th>Cấp</th><th>Cần để lên</th><th>Trận đánh quái</th><th>Trận PK</th></tr>'+NEED.map((x,i)=>`<tr><td>${i+1}</td><td>${x}</td><td>${Math.ceil(x/interp(XPMOB,i+1))}</td><td>${Math.ceil(x/interp(XPPK,i+1))}</td></tr>`).join('')+'</table>';
+  $('tbl').innerHTML='<table><tr><th>Cấp</th><th>Cần để lên</th><th>Tăng</th><th>Trận đánh quái</th><th>Trận PK</th></tr>'+NEED.map((x,i)=>`<tr><td>${i+1}</td><td>${x}</td><td>${i?'+'+(x-NEED[i-1]):''}</td><td>${Math.ceil(x/interp(XPMOB,i+1))}</td><td>${Math.ceil(x/interp(XPPK,i+1))}</td></tr>`).join('')+'</table>';
 }
 document.body.insertAdjacentHTML('afterbegin',DEFS);
-$('legend').innerHTML=TILE.map((n,i)=>`<small>${icon(i)} ${n}</small>`).join('');
+function legend(){$('legend').innerHTML=TYPES.map(i=>`<small>${icon(i)} ${TILE[i]}</small>`).join('')}
 ['potion','tonic','armor'].forEach(k=>{const e=document.createElement('button');e.id='use-'+k;e.onclick=()=>useItem(k);$('items').append(e)});
 const muteLabel=()=>$('mute').textContent=save.mute?'🔇':'🔊';muteLabel();$('mute').onclick=()=>{save.mute=!save.mute;store();muteLabel();SFX.pick()};
 for(let v=0;v<64;v++)$('board').append(document.createElement('div'));
@@ -520,11 +548,10 @@ $('board').onpointerup=e=>{
   if(sel!==null&&adj(sel,a))tryMove(sel,a);else{sel=sel===a?null:a;SFX.pick();draw()}
 };
 $('skill').onclick=()=>{P[turn].armed=!P[turn].armed;hud()};
-$('new').onclick=goNew;$('walk').onclick=walk;$('siege').onclick=()=>start(true);$('mode').onchange=goNew;
+$('new').onclick=goNew;$('fight').onclick=()=>start(false);$('walk').onclick=walk;$('siege').onclick=()=>start(true);
+for(const e of $('tabs').children)e.onclick=()=>{if(e.dataset.tab!==tab||tab!=='net')showTab(e.dataset.tab)};
 $('el0').onchange=()=>{if(!$('world').hidden)renderWorld()};
-$('lv0').onchange=()=>{const v=Math.min(20,Math.max(1,Math.round(+$('lv0').value)||1));$('lv0').value=v;save.xp[0]=cum(v);store();if(!$('world').hidden)renderWorld()};
-[0,1].forEach(i=>$('lv'+i).value=levelOf(save.xp[i]));
-stats();shop();goNew();
+stats();shop();showTab('map');
 </script>
 
 <script>
@@ -536,7 +563,7 @@ const FB_CONFIG = {
   projectId: "vil-match",
   appId: "1:92990516333:web:57556ebcaaff9a0ccaa364"
 };
-const VER = '7b187c90', TURN_SECONDS = 30, AWAY_SECONDS = 40;
+const VER = 'efc77d48', TURN_SECONDS = 30, AWAY_SECONDS = 40;
 const DEFAULT_CFG = { ...CFG };
 const seeded = a => () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
@@ -549,14 +576,18 @@ async function firebaseDb() {
       await new Promise((ok, no) => { const s = document.createElement('script'); s.src = `https://www.gstatic.com/firebasejs/10.12.2/firebase-${n}-compat.js`; s.onload = ok; s.onerror = () => { s.remove(); no(new Error('Không tải được Firebase. Kiểm tra mạng rồi thử lại.')); }; document.head.append(s); });
     if (!firebase.apps.length) firebase.initializeApp(FB_CONFIG);
     const uid = (await firebase.auth().signInAnonymously()).user.uid, db = firebase.database();
-    const ref = p => db.ref('rooms/' + p);
+    const ref = p => db.ref(p);
+    const on = (r, ev, fn) => { const h = s => fn(s.val(), s.key); r.on(ev, h); return () => r.off(ev, h); };
     fb = {
-      uid,
+      uid, stamp: firebase.database.ServerValue.TIMESTAMP,
       claim: async (path, val) => (await ref(path).transaction(cur => cur ? undefined : val)).committed,
       get: async path => (await ref(path).get()).val(),
       set: (path, val) => ref(path).set(val),
-      watch: (path, fn) => { const r = ref(path), h = s => fn(s.val()); r.on('value', h); return () => r.off('value', h); },
-      each: (path, fn) => { const r = ref(path), h = s => fn(s.val()); r.on('child_added', h); return () => r.off('child_added', h); },
+      push: (path, val) => ref(path).push(val),
+      remove: path => ref(path).remove(),
+      watch: (path, fn) => on(ref(path), 'value', fn),
+      each: (path, fn) => on(ref(path), 'child_added', fn),
+      tail: (path, n, fn) => on(ref(path).limitToLast(n), 'child_added', fn),
       // đánh dấu có mặt, tự chuyển thành vắng khi mất mạng
       presence: path => { const c = db.ref('.info/connected'), h = s => { if (s.val()) ref(path).onDisconnect().set(false).then(() => ref(path).set(true)); }; c.on('value', h); return () => { c.off('value', h); ref(path).set(false); }; }
     };
@@ -565,42 +596,46 @@ async function firebaseDb() {
 }
 
 const say = t => $('netState').textContent = t;
-const profile = (db, extra) => ({ uid: db.uid, el: +$('el0').value, lv: levelOf(save.xp[0]), skin: save.skin, v: VER, ...extra });
+const profile = (db, extra) => ({ uid: db.uid, name: save.nick, el: +$('el0').value, lv: levelOf(save.xp[0]), skin: save.skin, v: VER, ...extra });
 let offs = [], clock = null;
 function leave() {
   if (net && !over && net.started) net.send({ k: 'quit' });
   offs.forEach(f => f()); offs = []; clearInterval(clock); clock = null;
   $('timer').textContent = '';
-  if (net) { net = null; me = 0; random = Math.random; say(''); }
+  if (net) { net = null; me = 0; random = Math.random; }
+  say('');
 }
 
 async function host() {
+  if (!needNick()) return;
   leave(); say('Đang tạo phòng…');
   const db = await firebaseDb(), seed = Math.random() * 2 ** 31 | 0, p0 = profile(db, { seed });
   let code;
   for (let i = 0; i < 5; i++) {
     code = String(100000 + Math.floor(Math.random() * 900000));
-    if (await db.claim(code + '/p0', p0)) break;
+    if (await db.claim('rooms/' + code + '/p0', p0)) break;
     code = null;
   }
   if (!code) throw new Error('Không tạo được phòng, thử lại.');
   say(`Mã phòng: ${code}. Gửi mã này cho bạn và chờ họ vào.`);
-  offs.push(db.presence(code + '/on/0'));
+  offs.push(db.presence('rooms/' + code + '/on/0'));
   let begun = false;
-  offs.push(db.watch(code + '/p1', p1 => { if (p1 && !begun) { begun = true; begin(db, code, 0, p0, p1); } }));
+  offs.push(db.watch('rooms/' + code + '/p1', p1 => { if (p1 && !begun) { begun = true; begin(db, code, 0, p0, p1); } }));
+  return code;
 }
 
 async function join() {
+  if (!needNick()) return;
   leave();
   const code = $('code').value.trim();
   if (!/^\d{6}$/.test(code)) return say('Mã phòng gồm 6 chữ số.');
   say('Đang vào phòng…');
-  const db = await firebaseDb(), p0 = await db.get(code + '/p0');
+  const db = await firebaseDb(), p0 = await db.get('rooms/' + code + '/p0');
   if (!p0) return say('Không có phòng này.');
   if (p0.v !== VER) return say('Hai máy đang khác phiên bản. Cả hai hãy đóng game rồi mở lại khi có mạng.');
   const p1 = profile(db);
-  if (!await db.claim(code + '/p1', p1)) return say('Phòng đã đủ người.');
-  offs.push(db.presence(code + '/on/1'));
+  if (!await db.claim('rooms/' + code + '/p1', p1)) return say('Phòng đã đủ người.');
+  offs.push(db.presence('rooms/' + code + '/on/1'));
   begin(db, code, 1, p0, p1);
 }
 
@@ -609,16 +644,17 @@ function begin(db, code, index, p0, p1) {
   let count = 0, chain = Promise.resolve(), away = 0, gone = false, left = TURN_SECONDS;
   me = index; mode = 'net'; isBoss = false; turn = 0; busy = over = false; sel = null; turns = 0;
   used = { potion: 0, tonic: 0, armor: 0, now: false };
-  random = seeded(p0.seed); b = newBoard();
+  random = seeded(p0.seed); setTypes(p0.el, p1.el); b = newBoard(); legend();
+  names = [p0.name, p1.name];
   P = [p0, p1].map(x => fighter(x.el, x.lv, (SKINS[x.skin] || SKINS[''])[2]));
-  net = { started: true, send: msg => db.set(`${code}/moves/m${String(count).padStart(4, '0')}`, { ...msg, by: index }) };
+  net = { started: true, send: msg => db.set(`rooms/${code}/moves/m${String(count).padStart(4, '0')}`, { ...msg, by: index }) };
   const html = [p0, p1].map(x => hero(x.el, x.skin));
   $('arena').innerHTML = html[index] + html[1 - index].replace('class="f"', 'class="f r"');
   $('board').className = 'split'; $('msg').textContent = index === 0 ? 'Bạn đi trước' : 'Đối thủ đi trước';
-  say(`Phòng ${code} · đang đấu`); $('onlineBox').open = false;
-  view2(false); draw(); hud(); scrollTo(0, 0);
+  say(`Phòng ${code} · đang đấu`);
+  view2('battle'); draw(); hud(); scrollTo(0, 0);
   const g = game;
-  offs.push(db.each(code + '/moves', m => {
+  offs.push(db.each('rooms/' + code + '/moves', m => {
     count++;
     chain = chain.then(async () => {
       if (g !== game || over) return;
@@ -630,7 +666,7 @@ function begin(db, code, index, p0, p1) {
       else { P[turn].armed = m.ult; await play(m.a, m.z); }
     });
   }));
-  offs.push(db.watch(code + '/on/' + (1 - index), v => { gone = v === false; if (!gone) away = 0; }));
+  offs.push(db.watch('rooms/' + code + '/on/' + (1 - index), v => { gone = v === false; if (!gone) away = 0; }));
   clock = setInterval(() => {
     if (g !== game || over) { clearInterval(clock); $('timer').textContent = ''; return; }
     if (gone && ++away >= AWAY_SECONDS) return finish(me);
@@ -641,10 +677,104 @@ function begin(db, code, index, p0, p1) {
   }, 1000);
 }
 
-const run = f => () => f().catch(e => say(/permission/i.test(e.message) ? 'Firebase từ chối. Kiểm tra lại Rules.' : e.message));
+// ── Sảnh online: nickname, người đang online, chat chung và chat riêng ──
+let dms = {}, peer = null, lobby = [], online = {}, joined = false;
+try { dms = JSON.parse(localStorage.getItem('m3chat')) || {}; } catch (e) {}
+const keepDms = () => { try { localStorage.setItem('m3chat', JSON.stringify(dms)); } catch (e) {} };
+const midnight = () => new Date().setHours(0, 0, 0, 0);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
+const run = f => () => Promise.resolve(f()).catch(e => say(/permission/i.test(e.message) ? 'Firebase từ chối. Kiểm tra lại Rules.' : e.message));
+function needNick() {
+  if (save.nick) return true;
+  say('Hãy đặt nickname trước.'); $('nick').focus(); return false;
+}
+async function enterLobby() {
+  $('nick').value = save.nick || '';
+  renderPlayers(); renderChat();
+  if (!save.nick) return say('Đặt nickname để vào sảnh.');
+  try {
+    const db = await firebaseDb();
+    await db.set(`users/${db.uid}/name`, save.nick);
+    if (joined) return;
+    joined = true;
+    db.presence(`users/${db.uid}/on`);
+    db.watch('users', v => { online = v || {}; renderPlayers(); });
+    db.tail('lobby', 60, (m, key) => {
+      if (Date.now() - m.t > 864e5) return db.remove('lobby/' + key).catch(() => {}); // dọn tin cũ quá 1 ngày
+      lobby.push(m); renderChat();
+    });
+    // tin riêng: nhận xong thì lưu trên máy và xoá khỏi máy chủ
+    db.each('dm/' + db.uid, (m, key) => {
+      const d = dms[m.from] = dms[m.from] || { msgs: [] };
+      d.name = m.name; d.msgs = [...d.msgs, { text: m.text, code: m.code || '', t: m.t }].slice(-100);
+      if (peer !== m.from || $('chat').hidden) d.unread = true;
+      keepDms(); db.remove(`dm/${db.uid}/${key}`); SFX.pick(); renderPlayers(); renderChat();
+    });
+  } catch (e) { say(/permission/i.test(e.message) ? 'Firebase từ chối. Kiểm tra lại Rules.' : e.message); }
+}
+function renderPlayers() {
+  const box = $('players'); box.textContent = '';
+  const mine = window.TEST_DB?.uid || fb?.uid;
+  const ids = new Set([...Object.keys(online).filter(u => online[u].on === true && u !== mine), ...Object.keys(dms)]);
+  for (const id of ids) {
+    const here = online[id]?.on === true, d = dms[id];
+    const row = el('div', undefined, 'shop');
+    row.append(el('span', `${here ? '🟢' : '⚪'} ${online[id]?.name || d?.name || '?'}${d?.unread ? ' 🔴' : ''}`));
+    const talk = el('button', 'Nhắn'); talk.onclick = () => { peer = id; if (dms[id]) dms[id].unread = false; keepDms(); renderPlayers(); renderChat(); };
+    const duel = el('button', 'Mời đấu'); duel.disabled = !here; duel.onclick = run(() => invite(id));
+    const g = el('span'); g.append(talk, ' ', duel); row.append(g); box.append(row);
+  }
+  if (!ids.size) box.append(el('small', 'Chưa có ai khác đang online.'));
+}
+function renderChat() {
+  const log = $('chatLog'); log.textContent = '';
+  const title = peer ? online[peer]?.name || dms[peer]?.name || '?' : '';
+  $('chatAll').classList.toggle('sel', !peer); $('chatOne').hidden = !peer; $('chatOne').textContent = `Riêng: ${title}`; $('chatOne').classList.add('sel');
+  const list = peer ? dms[peer]?.msgs || [] : lobby.filter(m => m.t >= midnight());
+  for (const m of list) {
+    const line = el('div');
+    line.append(el('b', (m.me ? 'Bạn' : peer ? title : m.name) + ': '), m.text);
+    if (m.code && !m.me && Date.now() - m.t < 6e5) {
+      const go = el('button', 'Vào phòng'); go.onclick = () => { $('code').value = m.code; if (net) return say('Bạn đang trong trận.'); view2('lobby'); run(join)(); };
+      line.append(' ', go);
+    }
+    log.append(line);
+  }
+  if (!list.length) log.append(el('small', peer ? 'Chưa có tin nhắn.' : 'Chat chung hôm nay còn trống.'));
+  log.scrollTop = log.scrollHeight;
+}
+async function sendTo(id, text, code) {
+  const db = await firebaseDb();
+  await db.push('dm/' + id, { from: db.uid, name: save.nick, text, code: code || '', t: db.stamp });
+  const d = dms[id] = dms[id] || { msgs: [], name: online[id]?.name || '?' };
+  d.msgs = [...d.msgs, { me: true, text, t: Date.now() }].slice(-100); keepDms(); renderChat();
+}
+async function say2() {
+  const text = $('chatText').value.trim().slice(0, 200);
+  if (!text || !needNick()) return;
+  $('chatText').value = '';
+  if (peer) return sendTo(peer, text);
+  const db = await firebaseDb();
+  await db.push('lobby', { uid: db.uid, name: save.nick, text, t: db.stamp });
+}
+async function invite(id) {
+  if (!needNick()) return;
+  if (net) return say('Bạn đang trong trận.');
+  const code = await host();
+  if (!code) return;
+  await sendTo(id, 'Mời bạn đấu, phòng ' + code, code);
+  say(`Đã mời. Chờ đối thủ vào phòng ${code}…`);
+}
 $('host').onclick = run(host); $('join').onclick = run(join);
+$('chatForm').onsubmit = e => { e.preventDefault(); run(say2)(); };
+$('chatAll').onclick = () => { peer = null; renderChat(); };
+$('nickSave').onclick = () => {
+  const n = $('nick').value.trim().slice(0, 16);
+  if (!n) return say('Nickname không được để trống.');
+  save.nick = n; store(); say('Chào ' + n + '!'); enterLobby();
+};
 </script>
-<p style="text-align:center;font-size:11px;color:#9aa6cc">Phiên bản 1.1 · 7b187c90</p>
+<p style="text-align:center;font-size:11px;color:#9aa6cc">Phiên bản 1.2 · efc77d48</p>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');</script>
 </body>
 </html>
